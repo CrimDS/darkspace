@@ -24,3 +24,5 @@ KeyManifest.txt
 multiverse/
 ReleaseLinux/
 .Constants.ini.swo
+*.recipe
+*.ilk
