@@ -135,7 +135,7 @@ BOOL CPageVideo::OnInitDialog()
 	m_ShadowDetail.SelectString( -1, shadowDetail );
 
 	// update the display modes
-	DisplayDevice::Ref device = DisplayDevice::create( "DisplayDeviceD3D" );
+	DisplayDevice::Ref device = DisplayDevice::create( "DisplayDeviceD3D12" );
 	if (! device )
 		return FALSE;
 
