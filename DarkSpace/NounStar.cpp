@@ -11,6 +11,11 @@
 #include "NounPlanet.h"
 #include "VerbDestroyShip.h"
 #include "GameContext.h"
+#include "Render3D/NodeMesh.h"
+#include "Render3D/NodeComplexMesh.h"
+#include "Render3D/NodeComplexMesh2.h"
+#include "Render3D/NodeBoolean.h"
+#include "Render3D/NodeSprite.h"
 
 //----------------------------------------------------------------------------
 
@@ -76,12 +81,11 @@ void NounStar::render( RenderContext & context, const Matrix33 & frame, const Ve
 			occlusion = true;	// star is behind the viewer
 	}
 
-	// set the render bits
+	// Render the scene tree — mesh renders through the modified NodeBoolean gate,
+	// flare/glare via RENDER_FLARE-gated NodeBoolean.
 	dword previousBits = context.bits();
 	context.setBits( occlusion ? 0 : RENDER_FLARE );
-	// render the star
 	NounBody::render( context, frame, position );
-	// restore the previous render bits
 	context.setBits( previousBits );
 }
 
@@ -198,7 +202,44 @@ bool NounStar::postInitialize()
 	if ( m_NounContext.valid() )
 	{
 		// pre-load assets..
-		m_NounContext->scene( false );
+		Scene * pScene = m_NounContext->scene( false );
+		if ( pScene == NULL )
+			return false;
+
+		// Modify scene tree so the star mesh always renders at all distances.
+		// Remove ungated NodeSprite children that render dark billboards on top.
+		if ( pScene->node() )
+		{
+			BaseNode * pRoot = pScene->node();
+
+			for ( int c = pRoot->childCount() - 1; c >= 0; --c )
+			{
+				BaseNode * pChild = pRoot->child(c);
+
+				// Make NodeBoolean gates containing meshes always pass
+				NodeBoolean * pBool = WidgetCast<NodeBoolean>( pChild );
+				if ( pBool )
+				{
+					std::vector< NodeComplexMesh2 * > boolMeshes2;
+					FindNodeClasses<NodeComplexMesh2>( pBool, boolMeshes2 );
+					std::vector< NodeComplexMesh * > boolMeshes1;
+					FindNodeClasses<NodeComplexMesh>( pBool, boolMeshes1 );
+					std::vector< NodeMesh * > boolMeshes0;
+					FindNodeClasses<NodeMesh>( pBool, boolMeshes0 );
+
+					if ( boolMeshes2.size() > 0 || boolMeshes1.size() > 0 || boolMeshes0.size() > 0 )
+					{
+						pBool->setType( NodeBoolean::NOT );
+						pBool->setBits( 0 );
+						pBool->setDistance( 0.0f, 1000000.0f );
+					}
+				}
+
+				// Detach ungated NodeSprite children
+				if ( WidgetCast<NodeSprite>( pChild ) )
+					pRoot->detachNode( c );
+			}
+		}
 
 		// adjust hull of stars to be 1/8 the scene size..
 		m_Hull = m_Hull *  0.125f;

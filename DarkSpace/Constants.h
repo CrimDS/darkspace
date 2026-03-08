@@ -14,7 +14,7 @@
 //---------------------------------------------------------------------------------------------------
 
 const Color UNIVERSE_AMBIENT( 63, 36, 72 );
-const float SHADOW_MAP_FOCUS = 1000.0f;
+const float SHADOW_MAP_FOCUS = 5000.0f;
 const int	MAX_PLATFORMS_PER_FACTION = 30.0f;
 
 //----------------------------------------------------------------------------
