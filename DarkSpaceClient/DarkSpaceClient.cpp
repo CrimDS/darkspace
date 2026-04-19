@@ -24,6 +24,7 @@
 #include "File/FileDisk.h"
 #include "Factory/BrokerFolder.h"
 #include "System/Platform.h"
+#include "World/WorldClient.h"
 #include "Render3D/NodeParticleSystem.h"
 #include "Render3D/NodeStarField.h"
 #include "Render3D/NodeBoolean.h"
@@ -507,6 +508,37 @@ int CClientApp::StartGame()
 	ViewGame::sm_bDisableTacticalActions = settings.get( "disableRightActions", (dword)0 ) != 0;
 
 	GameContext::sm_bEnableHDR = settings.get( "HDR", 1 ) != 0;
+
+	// Parallel NodeZone::simulate dispatch across worker threads.  Cross-zone
+	// mutations (weapon spawn, zone transfer, collision list writes) are
+	// serialized through WorldContext::sm_SimMutLock.  Default on; set
+	// "parallelSimulate=0" in config.ini to fall back to the serial loop.
+	WorldContext::sm_bParallelSimulate = settings.get( "parallelSimulate", (dword)1 ) != 0;
+
+	// KNOWN BROKEN — do not set parallelPreRender=1 in config.  The parallel
+	// preRender prototype is retained as scaffolding but exhibits visible
+	// transparency-order flicker and is slower than serial due to lock
+	// contention on shared render caches (Material, PrimitiveFactory, etc.).
+	// See darkspace/Docs/Phase3_SimRenderSplit.md for the architecture that
+	// will replace it.
+	RenderContext::sm_bParallelPreRender = false;
+
+	// Stage 3.2 of the sim/render split: Noun::preRender temporarily swaps
+	// snapshotted local frame/position into the live members, runs the
+	// unchanged live preRender path, then restores.  Byte-identical to the
+	// flag-off case while sim and render are still serial on the main thread.
+	// Required (not optional) when pipelinedSimRender is on.
+	RenderContext::sm_bUseRenderSnapshot = settings.get( "useRenderSnapshot", (dword)0 ) != 0;
+
+	// Stage 3.3 of the sim/render split: dedicated sim thread runs
+	// WorldContext::update concurrently with render.  Render reads world
+	// state from the published snapshot via Noun::calculateWorld's snapshot
+	// short-circuit (gated by tl_bRenderingFromSnapshot).  Requires
+	// useRenderSnapshot=1 (auto-enabled below).  Default off pending real
+	// combat-scene validation.
+	WorldClient::sm_bPipelinedSimRender = settings.get( "pipelinedSimRender", (dword)0 ) != 0;
+	if ( WorldClient::sm_bPipelinedSimRender )
+		RenderContext::sm_bUseRenderSnapshot = true;
 
 	Trail::sm_fTrailScalar = Clamp( float( settings.get( "shipTrails", 100 ) ) / 100.0f, 0.0f, 1.0f );
 	NounProjectile::sm_fTrailScalar = Clamp( float( settings.get( "missileTrails", 100) ) / 100.0f, 0.0f, 1.0f );

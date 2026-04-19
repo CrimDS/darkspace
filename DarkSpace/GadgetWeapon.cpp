@@ -7,7 +7,9 @@
 
 
 #include "Debug/Assert.h"
+#include "Standard/AutoLock.h"
 #include "System/Messages.h"
+#include "World/WorldContext.h"
 #include "Constants.h"
 #include "NounProjectile.h"
 #include "NounSmartProjectile.h"
@@ -713,8 +715,13 @@ NounProjectile * GadgetWeapon::createProjectile( dword when, const Vector3 & vel
 		{
 			// initialize the projectile
 			pProj->initializeProjectile( this, pTarget, velocity, when );
-			// attach projectile to the world
-			context()->attachNoun( pProj );
+			// attach projectile to the world — serialize with parallel zone
+			// simulate workers so two weapons firing from different zones
+			// don't race on the world's zone array / a zone's children list.
+			{
+				AutoLock lock( &WorldContext::sm_SimMutLock );
+				context()->attachNoun( pProj );
+			}
 			// return the created projectile
 			return pProj;
 		}

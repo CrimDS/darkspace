@@ -11,6 +11,8 @@
 #include "Display/PrimitiveTriangleStrip.h"
 #include "Display/PrimitiveSetTransform.h"
 #include "Render3D/NodeLight.h"
+#include "Standard/AutoLock.h"
+#include "World/WorldContext.h"
 #include "Constants.h"
 #include "SceneryEffect.h"
 #include "NounNebula.h"
@@ -302,7 +304,12 @@ bool NounProjectile::initializeProjectile( GadgetWeapon * pWeapon, Noun * pTarge
 		* pWeapon->calculateModifier( MT_WEAPON_RANGE );
 
 	if ( WidgetCast<NounShip>( pTarget ) )
+	{
+		// Multiple weapons from different zones may target the same ship within
+		// the same tick; serialize the addIncoming mutation on the target ship.
+		AutoLock lock( &WorldContext::sm_SimMutLock );
 		((NounShip *)pTarget)->addIncoming( this );
+	}
 
 	return true;
 }

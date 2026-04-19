@@ -12,8 +12,10 @@
 #include "Debug/Profile.h"
 #include "Math/Helpers.h"
 #include "Render3D/NodeSprite.h"
+#include "Standard/AutoLock.h"
 #include "World/TraitMovement.h"
 #include "World/TraitReplication.h"
+#include "World/WorldContext.h"
 #include "TraitOrbit.h"
 #include "TraitDisplayName.h"
 #include "Trail.h"
@@ -476,6 +478,10 @@ void NounShip::collision( Noun * pCollide, const Vector3 & intersect )
 	{
 		NounShip::WeakRef pCollideShip = (NounShip *)pCollide;
 
+		// detectCollisions() in two different zones may both invoke collision()
+		// on the same ship concurrently when a cross-zone pair collides.
+		// Serialize the list search + push_back against other workers.
+		AutoLock lock( &WorldContext::sm_SimMutLock );
 		// check if ship is already in list, if found then don't add it again..
 		if ( std::find( m_ShipCollisions.begin(), m_ShipCollisions.end(), pCollideShip ) == m_ShipCollisions.end() )
 			m_ShipCollisions.push_back( pCollideShip );
