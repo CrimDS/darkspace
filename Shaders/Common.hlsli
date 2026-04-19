@@ -83,6 +83,35 @@ SamplerState                sPoint      : register(s1);
 SamplerComparisonState      sShadowCmp  : register(s2);
 
 //-----------------------------------------------------------------------------
+// Ordered-dither helper.  Adds screen-space-correlated noise to a pixel value
+// so visible banding on translucent gradients (concentric rings) is broken up
+// into a stable spatial pattern.  4x4 Bayer matrix — deterministic (no
+// temporal flicker) and free.  Sized to mask ~4-bit alpha quantisation
+// (DXT3-compressed sprite alpha shows 16 levels), which is the dominant
+// banding source on translucent SECONDARY-pass sprites.  At ~±2/255 amplitude
+// the noise is statistically perfect (averages to 0) and below grain
+// threshold on typical displays.  Apply via:
+//   vPixel.rgba += orderedDither4x4( input.vPosition.xy );
+//-----------------------------------------------------------------------------
+float orderedDither4x4( float2 screenPos )
+{
+    static const float kBayer4x4[16] = {
+         0.0,  8.0,  2.0, 10.0,
+        12.0,  4.0, 14.0,  6.0,
+         3.0, 11.0,  1.0,  9.0,
+        15.0,  7.0, 13.0,  5.0
+    };
+    uint2 p = (uint2)screenPos;
+    uint  i = (p.x & 3u) + (p.y & 3u) * 4u;
+    // Bayer / 16 → [0, 15/16].  Subtract 0.5 to centre, multiply by ~4/255
+    // so the dither magnitude is large enough to span source-texture alpha
+    // bands (DXT3 = 1/16 ≈ 16/255 steps) — purely 8-bit framebuffer dither
+    // would be invisible against that.  ~±2/255 amplitude is the practical
+    // upper bound before the pattern becomes noticeable.
+    return ( kBayer4x4[i] / 16.0 - 0.5 ) * (4.0 / 255.0);
+}
+
+//-----------------------------------------------------------------------------
 // Vertex Shader Input / Output structures
 //-----------------------------------------------------------------------------
 

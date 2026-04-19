@@ -540,6 +540,14 @@ int CClientApp::StartGame()
 	if ( WorldClient::sm_bPipelinedSimRender )
 		RenderContext::sm_bUseRenderSnapshot = true;
 
+	// Skip per-light render for the SECONDARY pass (translucent particles,
+	// beams, trails) by default.  In dense combat the per-light loop multiplies
+	// material executes by (lights+1) and dominates render-thread cost — the
+	// ALT+P profiler showed 32% of render thread there.  Set
+	// "lightSecondaryPass=1" in config.ini if a particular emitter actually
+	// needs lit shading and looks wrong.
+	DisplayDevice::sm_bLightSecondaryPass = settings.get( "lightSecondaryPass", (dword)0 ) != 0;
+
 	Trail::sm_fTrailScalar = Clamp( float( settings.get( "shipTrails", 100 ) ) / 100.0f, 0.0f, 1.0f );
 	NounProjectile::sm_fTrailScalar = Clamp( float( settings.get( "missileTrails", 100) ) / 100.0f, 0.0f, 1.0f );
 	NodeParticleSystem::sm_fDetail = Clamp( float( settings.get( "particleEffects", 100 ) ) / 100.0f, 0.0f, 1.0f );

@@ -56,5 +56,11 @@ float4 ps_main(VS_PT_OUTPUT input) : SV_TARGET
             vPixel.xyz += vMatAmbient.xyz * vGlobalAmbient.xyz;
     }
 
+    // Break up 8-bit framebuffer quantisation on smooth alpha gradients (the
+    // concentric-band artifact visible on translucent sprite rings).  See
+    // orderedDither4x4 in Common.hlsli.
+    float d = orderedDither4x4( input.vPosition.xy );
+    vPixel.rgba += d;
+
     return vPixel;
 }
