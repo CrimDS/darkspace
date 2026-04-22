@@ -485,6 +485,25 @@ void NounShip::captureSnapshotState( RenderSnapshot & out, int idx ) const
 	out.setShipMotion( idx,
 		m_fVelocity, m_MaxVelocity,
 		m_View, m_Visibility, m_Sensor );
+
+	// D.6 — jump drive chain.  jumpDrive() walks gadget list; result can be NULL.
+	GadgetJumpDrive * pJump = const_cast<NounShip*>( this )->jumpDrive();
+	out.setShipJumpDrive( idx,
+		pJump != NULL,
+		pJump != NULL && pJump->engaged(),
+		pJump != NULL && pJump->jumping(),
+		pJump != NULL ? pJump->jumpTime() : 0 );
+
+	// D.6 — capture target as WidgetKey (resolves through context on render).
+	Noun * pCT = captureTarget();
+	out.setShipCaptureTarget( idx, pCT != NULL ? pCT->key() : WidgetKey( (qword)0 ) );
+
+	// D.7 — flags + OOC + rank batch.
+	out.setShipStatus( idx,
+		flags(),
+		m_bOutOfCombat,
+		m_nCombatTick * TICK_DURATION_S,
+		m_Rank );
 }
 
 void NounShip::collision( Noun * pCollide, const Vector3 & intersect )

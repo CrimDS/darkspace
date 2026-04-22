@@ -4,6 +4,7 @@
 */
 
 #include "Debug/Assert.h"
+#include "DarkSpace/NounPlanet.h"		// for planetControlForRender
 #include "Interface/GameDocument.h"
 #include "Interface/TextPlanet.h"
 #include "Standard/StringBuffer.h"
@@ -58,7 +59,7 @@ void TextPlanet::onUpdate( float t )
 				// update the planet status
 				CharString sStatus;
 				sStatus += CharString().format("<b;l>%s</b;/l>\n%s\n", pPlanet->name(), pPlanet->teamName() );
-				sStatus += CharString().format("Control:<color;ffffff;X;150>%.1f%%</color>\n", (pPlanet->control() / pPlanet->maxControl()) * 100.0f );
+				sStatus += CharString().format("Control:<color;ffffff;X;150>%.1f%%</color>\n", (planetControlForRender( pPlanet ) / pPlanet->maxControl()) * 100.0f );
 				sStatus += CharString().format("Allegiance:<color;ffffff;X;150>%d</color>\n", pPlanet->allegiance() );
 				sStatus += CharString().format("Allegiance Progress:<color;ffffff;X;150>%d / %d</color>\n", pPlanet->allegianceXP(), pPlanet->allegianceXPRequired() );
 				sStatus += CharString().format("Population:<color;ffffff;X;150>%d</color>\n", ((int)pPlanet->population()) );
@@ -99,11 +100,12 @@ void TextPlanet::onUpdate( float t )
 				sStatus += CharString().format("Resources:<color;ffffff;X;150>%s</color>\n", FormatNumber<char,int>( pPlanet->resources() ) );
 				sStatus += "\n";
 
-				// display planet bits
+				// display planet bits (Phase D D.8 — snapshot-routed flags)
+				const dword nPlanetFlags = planetFlagsForRender( pPlanet );
 				for(int i=0;i<32;i++)
 				{
 					dword nBit = 1 << i;
-					if ( pPlanet->flags() & nBit )
+					if ( nPlanetFlags & nBit )
 						sStatus += CharString().format("%s\n", pPlanet->flagName( nBit ) );
 				}
 

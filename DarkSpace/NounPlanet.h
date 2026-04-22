@@ -13,6 +13,7 @@
 #include "PathMapPlanet.h"
 #include "Constants.h"
 #include "GameDll.h"
+#include "World/RenderSnapshot.h"		// SNAPSHOT_ASSERT_COVERED in inline accessors + ForRender helpers
 
 //----------------------------------------------------------------------------
 
@@ -114,6 +115,12 @@ public:
 	virtual int				maxResources() const;							// maximum number of resources
 	virtual float			maxControl() const;								// maximum control points
 	virtual int				maxAllegiance() const;							// maximum allegiance level
+
+	// Phase D D.8 — sim-side capture into the per-frame render snapshot.
+	// Called from WorldContext::captureRenderSnapshot immediately after
+	// addNoun.  Writes control() + flags() so the HUD/UI can read them
+	// without touching live sim state.
+	virtual void			captureSnapshotState( RenderSnapshot & out, int idx ) const;
 
 	virtual float			sensor() const;									// planet sensor detection amount
 	virtual float			view() const;									// planet view detection amount
@@ -310,6 +317,7 @@ inline int NounPlanet::allegianceXPRequired() const
 
 inline float NounPlanet::control() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounPlanet::control()" );
 	return m_fControl;
 }
 
@@ -407,8 +415,40 @@ inline const OutStream & operator<<( const OutStream & output, const NounPlanet:
 }
 
 //----------------------------------------------------------------------------
+// Phase D D.8 — planet state ForRender helpers.  Mirror the pattern used by
+// the NounShip helpers: snapshot read when rendering, live read otherwise.
+// (RenderSnapshot.h is included at the top of the file.)
+//----------------------------------------------------------------------------
 
+inline float planetControlForRender( const NounPlanet * pPlanet )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pPlanet->key() );
+		if ( idx >= 0 )
+			return s.planetControl( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pPlanet->control();
+}
 
+inline dword planetFlagsForRender( const NounPlanet * pPlanet )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pPlanet->key() );
+		if ( idx >= 0 )
+			return s.planetFlags( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pPlanet->flags();
+}
+
+//----------------------------------------------------------------------------
 
 #endif
 

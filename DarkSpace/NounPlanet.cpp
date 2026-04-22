@@ -216,6 +216,16 @@ bool NounPlanet::collidable() const
 	return true;
 }
 
+//----------------------------------------------------------------------------
+
+void NounPlanet::captureSnapshotState( RenderSnapshot & out, int idx ) const
+{
+	// Sim-thread capture path; bypasses the *ForRender helpers' assertions.
+	// control() is the racy float (capture progress); flags() is read by
+	// many HUD/UI sites.
+	out.setPlanetState( idx, m_fControl, flags() );
+}
+
 bool NounPlanet::canOrbit() const
 {
 	return true;		
@@ -306,6 +316,37 @@ bool NounPlanet::postInitialize()
 		// find the terrain object in our scene
 		if ( findTerrain( pScene->node(), Matrix33( true ), Vector3( true ) ) )
 		{
+			// Smooth out visible polygon facets on the planet silhouette by
+			// subdividing the (low-poly) terrain mesh and projecting new
+			// vertices to the average sphere radius.  Idempotent — only the
+			// first NounPlanet of a given type pays the load-time cost; all
+			// instances share the resulting upgraded mesh via NounContext.
+			// 3 levels: each triangle becomes 64 sub-triangles.  At base ~500
+			// tris that's ~32K per planet — still trivial at one big draw,
+			// kills visible facets even at the silhouette of large bodies.
+			//
+			// Currently only NodeComplexMesh2 is handled.  Older NodeComplex-
+			// Mesh and NodeMesh planet meshes will log here so we can tell
+			// whether to extend coverage.
+			//
+			// Subdivide ALL NodeComplexMesh2 instances in the scene, not just
+			// the terrain — earth-class planets carry a separate cloud-layer
+			// mesh sitting just above terrain.  Subdividing only terrain made
+			// the smoothed sphere shrink slightly inside the still-faceted
+			// cloud shell, exposing facet silhouettes and causing the cloud
+			// mesh to dip through the terrain surface at the silhouette.
+			std::vector< NodeComplexMesh2 * > planetMeshes2;
+			FindNodeClasses<NodeComplexMesh2>( pScene->node(), planetMeshes2 );
+			for ( size_t i = 0; i < planetMeshes2.size(); ++i )
+				planetMeshes2[i]->subdivideAndSpherify( 3 );
+
+			if ( WidgetCast<NodeComplexMesh2>( m_pTerrain.pointer() ) == NULL )
+			{
+				TRACE( CharString().format(
+					"NounPlanet: terrain mesh is %s (not NodeComplexMesh2) — subdivision skipped",
+					m_pTerrain->factory()->className() ) );
+			}
+
 			// look for an existing path map object inside the scene of this planet, if not found then create one dynamically
 			m_pMap = PathMap::findMap( m_pTerrain );
 			if ( m_pMap )

@@ -422,8 +422,10 @@ void ViewTactical::onUpdate( float t )
 	if (! m_BeginControl )
 	{
 		// hide the velocity and heading bar when in jumping or under autopilot
+		// (Phase D D.6 — snapshot-routed jump-state read)
 		if ( pShip->command() != NounShip::NOCOMMAND ||
-			(pShip->jumpDrive() != NULL && (pShip->jumpDrive()->engaged() || pShip->jumpDrive()->jumping())) )
+			( shipJumpHasGadgetForRender( pShip ) &&
+			  ( shipJumpEngagedForRender( pShip ) || shipJumpingForRender( pShip ) ) ) )
 		{
 			// ship is under AI control, make controls match the AI
 			m_SetVelocity = shipVelocityForRender( pShip );
@@ -1112,8 +1114,9 @@ void ViewTactical::onRender( RenderContext & context, const RectInt & w )
 	bool isShipAttached = pShip->parent() != NULL;
 	bool bCanTargetSelf = VerbOrderShip::canOrder( pTarget, pShip );
 
-	GadgetJumpDrive * pJump = pShip->jumpDrive();
-	bool inJump = pJump != NULL ? pJump->engaged() || pJump->jumping() : false;
+	// Phase D D.6 — snapshot-routed jump state.
+	const bool inJump = shipJumpHasGadgetForRender( pShip ) &&
+		( shipJumpEngagedForRender( pShip ) || shipJumpingForRender( pShip ) );
 
 	if ( Keyboard::ctrlDown() )
 	{

@@ -16,6 +16,7 @@
 #include "Render3D/NodeComplexMesh2.h"
 #include "Render3D/NodeBoolean.h"
 #include "Render3D/NodeSprite.h"
+#include "Render3D/NodeGlare.h"
 
 //----------------------------------------------------------------------------
 
@@ -81,10 +82,14 @@ void NounStar::render( RenderContext & context, const Matrix33 & frame, const Ve
 			occlusion = true;	// star is behind the viewer
 	}
 
-	// Render the scene tree — mesh renders through the modified NodeBoolean gate,
-	// flare/glare via RENDER_FLARE-gated NodeBoolean.
+	// Render the scene tree — mesh renders through the modified NodeBoolean gate.
+	// RENDER_FLARE bit (0x1) re-enabled so the legacy NodeFlare lens-flare chain
+	// renders.  HDR bloom alone is isotropic and can't produce directional ray
+	// streaks, so without NodeFlare the star reads as a smooth halo with no
+	// outward extensions.  NodeGlare (full-screen wash) is gated by the same
+	// bit but is suppressed per-noun via setIntensity(0,0,0) in postInitialize.
 	dword previousBits = context.bits();
-	context.setBits( occlusion ? 0 : RENDER_FLARE );
+	context.setBits( RENDER_FLARE );
 	NounBody::render( context, frame, position );
 	context.setBits( previousBits );
 }
@@ -238,6 +243,136 @@ bool NounStar::postInitialize()
 				// Detach ungated NodeSprite children
 				if ( WidgetCast<NodeSprite>( pChild ) )
 					pRoot->detachNode( c );
+			}
+
+			// Suppress the bright white halo by zeroing every NodeSprite's
+			// scale anywhere in the star scene tree.  NodeSprite renders an
+			// unconditional textured quad (NodeSprite.cpp:59 — no
+			// RENDER_FLARE gate, no sm_b… global toggle), so without this
+			// the lone sprite per star draws a 100% opaque white halo that
+			// occludes the actual mesh.
+			//
+			// Why setScale(0) and NOT detach: NounContext shares scene
+			// assets across every NounStar instance — destructive detach on
+			// a shared tree corrupts state for OTHER stars (and other
+			// rendering paths reusing the same asset cache), which earlier
+			// rendered the entire game black.  Zero-scale is non-
+			// destructive: the node still exists, the quad has zero area,
+			// no pixels.
+			//
+			// Idempotent: if the scale is already 0 from a previous
+			// NounStar instance running postInit, setScale(0) is a no-op.
+			//
+			// glares=0, flares=1 (auto-disabled by sm_bFlareEnabled when
+			// HDR is on), sprites=0-1 in current assets — sprite is the
+			// only remaining halo source.
+			std::vector< NodeSprite * > sprites;
+			FindNodeClasses<NodeSprite>( pScene->node(), sprites );
+			for ( size_t i = 0; i < sprites.size(); ++i )
+				sprites[i]->setScale( 0.0f );
+
+			// Suppress NodeGlare (full-screen ADDITIVE wash) but keep
+			// NodeFlare (lens-flare ray chain) live.  Both nodes sit
+			// under the same RENDER_FLARE-gated NodeBoolean in the asset,
+			// so we can't disable Glare via the gate — we zero its
+			// intensity instead, which short-circuits NodeGlare::render
+			// (alpha clamps to 0, no quad drawn).  Idempotent: re-running
+			// postInit on a shared scene asset just re-zeros zero.
+			std::vector< NodeGlare * > glares;
+			FindNodeClasses<NodeGlare>( pScene->node(), glares );
+			for ( size_t i = 0; i < glares.size(); ++i )
+				glares[i]->setIntensity( 0.0f, 0.0f, 0.0f );
+
+			TRACE( CharString().format(
+				"NounStar postInit: zeroed %d sprite halo(s), %d glare(s)",
+				(int)sprites.size(), (int)glares.size() ) );
+
+			// Subdivide-and-spherify any NodeComplexMesh2 sphere geometry in
+			// the star scene (same fix as NounPlanet::postInitialize).  Stars
+			// are very large on screen so the polygon facets at the
+			// silhouette were especially obvious.  Idempotent — instances
+			// of the same star type share the mesh asset.
+			std::vector< NodeComplexMesh2 * > starMeshes2;
+			FindNodeClasses<NodeComplexMesh2>( pScene->node(), starMeshes2 );
+			for ( size_t i = 0; i < starMeshes2.size(); ++i )
+				starMeshes2[i]->subdivideAndSpherify( 3 );
+
+			// Wire up the procedural star shader (Bin/Shaders/Star.hlsl) on
+			// EVERY material of EVERY mesh in the star scene, regardless of
+			// node class.  Without this, any NodeMesh / NodeComplexMesh in
+			// the scene falls back to the default mesh shader sampling its
+			// baked diffuse — which is what produced the "pixelated black
+			// blobs dancing on the surface": stale texture content rendered
+			// behind/alongside the NodeComplexMesh2 we did override.
+			std::vector< NodeComplexMesh * > starMeshes1;
+			FindNodeClasses<NodeComplexMesh>( pScene->node(), starMeshes1 );
+			std::vector< NodeMesh * > starMeshes0;
+			FindNodeClasses<NodeMesh>( pScene->node(), starMeshes0 );
+
+			TRACE( CharString().format(
+				"NounStar postInit: meshes2=%d meshes1=%d meshes0=%d",
+				(int)starMeshes2.size(), (int)starMeshes1.size(), (int)starMeshes0.size() ) );
+
+			for ( size_t i = 0; i < starMeshes2.size(); ++i )
+			{
+				for ( int m = 0; m < starMeshes2[i]->materialCount(); ++m )
+				{
+					Material * pMat = starMeshes2[i]->material( m );
+					// Idempotency guard: NounStar::postInitialize fires per
+					// star instance, but star scene assets are shared via
+					// NounContext.  Re-calling setShader() on an already-
+					// configured Material races the render thread because
+					// setShader nulls m_Material — caught a Reference null-
+					// deref crash in Material::createDevicePrimitives at
+					// startup before this guard was added.
+					if ( pMat != NULL && CharString( pMat->shader() ) != "Shaders/Star.hlsl" )
+					{
+						pMat->setShader( "Shaders/Star.hlsl" );
+						pMat->setLightEnable( false );
+						// NONE blend = opaque + depth-write ON.  See
+						// reference_ssao_skip_via_no_depth_write memory note
+						// for why we don't use ALPHA here (orbit lines /
+						// planets drawn AFTER the star drew on top of it
+						// because there was no depth occluding them).
+						pMat->setBlending( PrimitiveMaterial::NONE );
+						// Force double-sided.  Different star .prt assets
+						// have different mesh winding orders.  Single-sided
+						// rendering on a reverse-wound asset culls the
+						// outward face and draws the inside — visible as
+						// "texture rotates opposite the camera" because
+						// you're seeing the back of the surface.  With
+						// NONE blend (depth-write on) double-sided is
+						// safe: depth-test picks whichever face is closer
+						// to the camera, which is always the outside of
+						// the sphere regardless of winding.
+						pMat->setDoubleSided( true );
+					}
+				}
+			}
+			for ( size_t i = 0; i < starMeshes1.size(); ++i )
+			{
+				for ( int m = 0; m < starMeshes1[i]->materialCount(); ++m )
+				{
+					Material * pMat = starMeshes1[i]->material( m );
+					if ( pMat != NULL && CharString( pMat->shader() ) != "Shaders/Star.hlsl" )
+					{
+						pMat->setShader( "Shaders/Star.hlsl" );
+						pMat->setLightEnable( false );
+						pMat->setBlending( PrimitiveMaterial::NONE );
+						pMat->setDoubleSided( true );
+					}
+				}
+			}
+			for ( size_t i = 0; i < starMeshes0.size(); ++i )
+			{
+				Material * pMat = starMeshes0[i]->material();
+				if ( pMat != NULL && CharString( pMat->shader() ) != "Shaders/Star.hlsl" )
+				{
+					pMat->setShader( "Shaders/Star.hlsl" );
+					pMat->setLightEnable( false );
+					pMat->setBlending( PrimitiveMaterial::NONE );
+					pMat->setDoubleSided( true );
+				}
 			}
 		}
 

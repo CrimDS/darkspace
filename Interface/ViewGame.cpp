@@ -823,9 +823,12 @@ bool ViewGame::renderViewGame( RenderContext & context, const RectInt & w, bool 
 
 	if ( pShip != NULL )
 	{
-		// are we in jump or jumping?
-		GadgetJumpDrive * pJump = pShip->jumpDrive();
-		bool inJump = pJump != NULL ? pJump->engaged() || pJump->jumping() : false;
+		// are we in jump or jumping? (Phase D D.6 — snapshot-routed)
+		const bool bJumpHasGadget = shipJumpHasGadgetForRender( pShip );
+		const bool bJumpEngaged   = shipJumpEngagedForRender( pShip );
+		const bool bJumping       = shipJumpingForRender( pShip );
+		const dword nJumpTime     = shipJumpTimeForRender( pShip );
+		const bool inJump         = bJumpHasGadget && ( bJumpEngaged || bJumping );
 
 		if ( inJump )
 		{
@@ -833,22 +836,22 @@ bool ViewGame::renderViewGame( RenderContext & context, const RectInt & w, bool 
 				m_pJumpingMessage = new MessageLine();
 
 			// display the ETA
-			if ( pJump->jumping() )
-				m_pJumpingMessage->m_sText.format( "Jump Alignment... %.1f s", TICK_DURATION_S * pJump->jumpTime() );
+			if ( bJumping )
+				m_pJumpingMessage->m_sText.format( "Jump Alignment... %.1f s", TICK_DURATION_S * nJumpTime );
 			else
-				m_pJumpingMessage->m_sText.format( "Jumping... %.1f s", TICK_DURATION_S * pJump->jumpTime() );
+				m_pJumpingMessage->m_sText.format( "Jumping... %.1f s", TICK_DURATION_S * nJumpTime );
 		}
 		else if ( m_pJumpingMessage )
 			m_pJumpingMessage = NULL;
 
-		if ( (pShip->flags() & NounShip::FLAG_JUMP_DISABLED) != 0 )
+		if ( (shipFlagsForRender( pShip ) & NounShip::FLAG_JUMP_DISABLED) != 0 )
 			m_pJumpDisabledMessage = new MessageLine( "Jump Drive Disabled...", RED, true );
 		else if ( m_pJumpDisabledMessage )
 			m_pJumpDisabledMessage = NULL;
-			
-		int nRank =  pShip->rank();
-		int nMaxRank = m_pDoc->client()->maxRank();	
-		
+
+		int nRank    = shipRankForRender( pShip );
+		int nMaxRank = m_pDoc->client()->maxRank();
+
 		if ( nRank > nMaxRank && m_nRankTimeout == 0 ) // this will only ever be true if you're rank locked and the message hasn't been displayed, simple and effective
 		{
 			m_nRankTimeout = pContext->tick() + 200;
@@ -856,25 +859,30 @@ bool ViewGame::renderViewGame( RenderContext & context, const RectInt & w, bool 
 		}
 		else if ( m_pRankLockMessage &&  pContext->tick() >= m_nRankTimeout )
 			m_pRankLockMessage = NULL;
-			
-		if (! pShip->isOutOfCombat() )
+
+		if (! shipIsOutOfCombatForRender( pShip ) )
 		{
 			if (! m_pOutOfCombatMessage )
 				m_pOutOfCombatMessage = new MessageLine();
 
-			m_pOutOfCombatMessage->m_sText.format(  "Out of combat in %.1f s", pShip->OutOfCombatTimer() );
+			m_pOutOfCombatMessage->m_sText.format(  "Out of combat in %.1f s", shipOOCTimerForRender( pShip ) );
 		}
 		else if ( m_pOutOfCombatMessage )
 			m_pOutOfCombatMessage = NULL;
 
-		// check if we are capturing any planets..
-		NounPlanet * pCaptureTarget = WidgetCast<NounPlanet>( pShip->captureTarget() );
+		// check if we are capturing any planets.. (Phase D D.6/D.8 — resolve
+		// captureTarget WidgetKey through context->findNoun, then use planet
+		// ForRender helpers for the readable state.)
+		WidgetKey nCaptureKey = shipCaptureTargetForRender( pShip );
+		NounPlanet * pCaptureTarget = NULL;
+		if ( nCaptureKey.m_Id != 0 )
+			pCaptureTarget = WidgetCast<NounPlanet>( pContext->findNounByKey( nCaptureKey ) );
 		if ( pCaptureTarget != NULL && !pShip->isFriend( pCaptureTarget ) )
 		{
-			float fPercent = pCaptureTarget->control();
+			float fPercent = planetControlForRender( pCaptureTarget );
 			fPercent = Clamp<float>( 100.0f - ((fPercent / pCaptureTarget->maxControl()) * 100.0f), 0.0f, 100.0f );
 
-			m_pCaptureMessage = new MessageLine( CharString().format( "Capturing %s [%.1f%%]...", 
+			m_pCaptureMessage = new MessageLine( CharString().format( "Capturing %s [%.1f%%]...",
 				pCaptureTarget->name(), fPercent ), GREEN, true );
 		}
 		else if ( m_pCaptureMessage )

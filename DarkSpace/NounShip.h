@@ -880,16 +880,19 @@ inline float NounShip::yaw() const
 
 inline int NounShip::rank() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::rank()" );
 	return( m_Rank );
 }
 
 inline bool NounShip::isOutOfCombat() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::isOutOfCombat()" );
 	return( m_bOutOfCombat );
 }
 
 inline float NounShip::OutOfCombatTimer() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::OutOfCombatTimer()" );
 	return ( m_nCombatTick * TICK_DURATION_S );
 }
 
@@ -1260,6 +1263,153 @@ inline float shipDamageRatioInvForRender( const NounShip * pShip )
 			return 1.0f;	// "looks healthy" — avoids both race and assertion flood
 	}
 	return pShip->damageRatioInv();
+}
+
+//----------------------------------------------------------------------------
+// Phase D D.6 — jump drive chain.  Snapshot captures hasGadget + engaged +
+// jumping + jumpTime at tick end so the HUD render never walks the live
+// gadget list (which racy during jump state transitions).  Each helper
+// returns a safe "not jumping" default when pipelined-sim-render is armed
+// but the ship isn't in the snapshot (newly spawned since capture).
+//----------------------------------------------------------------------------
+
+inline bool shipJumpHasGadgetForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipJumpHasGadget( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return false;
+	}
+	return const_cast<NounShip*>(pShip)->jumpDrive() != NULL;
+}
+
+inline bool shipJumpEngagedForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipJumpEngaged( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return false;
+	}
+	GadgetJumpDrive * pJump = const_cast<NounShip*>(pShip)->jumpDrive();
+	return pJump != NULL && pJump->engaged();
+}
+
+inline bool shipJumpingForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipJumping( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return false;
+	}
+	GadgetJumpDrive * pJump = const_cast<NounShip*>(pShip)->jumpDrive();
+	return pJump != NULL && pJump->jumping();
+}
+
+inline dword shipJumpTimeForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipJumpTime( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	GadgetJumpDrive * pJump = const_cast<NounShip*>(pShip)->jumpDrive();
+	return pJump != NULL ? pJump->jumpTime() : 0;
+}
+
+// Capture-target as WidgetKey.  Caller resolves via context->findNoun(key)
+// and applies the usual *ForRender helpers on the resolved target.  Returns
+// a zero key for "no target"; callers test nKey.m_Id != 0.
+inline WidgetKey shipCaptureTargetForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipCaptureTarget( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return WidgetKey( (qword)0 );
+	}
+	Noun * pCT = pShip->captureTarget();
+	return pCT != NULL ? pCT->key() : WidgetKey( (qword)0 );
+}
+
+//----------------------------------------------------------------------------
+// Phase D D.7 — ship status batch (flags / OOC bool / OOC timer / rank).
+// Read every frame by ViewGame HUD message block; all four values mutate per
+// sim tick as combat/rank/jump state changes.
+//----------------------------------------------------------------------------
+
+inline dword shipFlagsForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipFlags( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pShip->flags();
+}
+
+inline bool shipIsOutOfCombatForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipIsOutOfCombat( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return true;	// default "not in combat" — suppresses stale HUD countdown
+	}
+	return pShip->isOutOfCombat();
+}
+
+inline float shipOOCTimerForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipOOCTimer( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pShip->OutOfCombatTimer();
+}
+
+inline int shipRankForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipRank( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pShip->rank();
 }
 
 //----------------------------------------------------------------------------
