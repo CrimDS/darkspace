@@ -9,6 +9,7 @@
 #define NOUN_SHIP_H
 
 #include "Render3D/Scene.h"
+#include "World/RenderSnapshot.h"		// for SNAPSHOT_ASSERT_COVERED in inline accessors
 #include "NounPlanet.h"
 #include "NounGadget.h"
 #include "NounProjectile.h"
@@ -181,10 +182,13 @@ public:
 	virtual bool	enableECM() const;
 	virtual bool	canAttachCargo( Noun * pCargo ) const;
 
-	virtual void	initialize();	
+	virtual void	initialize();
 	virtual void	release();
 	virtual void	simulate( dword nTick );
 	virtual void	update();
+
+	// Phase D — write per-ship combat state into the snapshot slot.
+	virtual void	captureSnapshotState( RenderSnapshot & out, int idx ) const;
 
 	virtual void	setup();
 
@@ -771,31 +775,37 @@ inline int ShipModifier::value() const
 
 inline float NounShip::sensor() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::sensor()" );
 	return m_Sensor;
 }
 
 inline float NounShip::view() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::view()" );
 	return m_View;
 }
 
 inline float NounShip::visibility() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::visibility()" );
 	return m_Visibility;
 }
 
 inline int NounShip::maxDamage() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::maxDamage()" );
 	return m_MaxDamage;
 }
 
 inline int NounShip::maxEnergy() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::maxEnergy()" );
 	return m_MaxEnergy;
 }
 
 inline float NounShip::maxVelocity() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::maxVelocity()" );
 	return m_MaxVelocity;
 }
 
@@ -832,16 +842,19 @@ inline Scene * NounShip::destroyEffect() const
 
 inline int NounShip::damage() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::damage()" );
 	return( m_Damage );
 }
 
 inline int NounShip::energy() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::energy()" );
 	return( m_Energy );
 }
 
 inline float NounShip::velocity() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounShip::velocity()" );
 	return( m_fVelocity );
 }
 
@@ -1060,6 +1073,193 @@ inline float NounShip::energyRatio() const
 inline bool NounShip::isDestroyed() const
 {
 	return( damageRatio() >= 1.0f );
+}
+
+//----------------------------------------------------------------------------
+// Phase D — render-side accessors that route through RenderSnapshot when
+// scene render is consuming snapshot state, falling back to live reads in
+// every other context (sim/network/AI threads, non-render code paths).
+//
+// Why these instead of letting callers do the branch themselves: the live
+// inline accessors (energy(), damage() etc) have SNAPSHOT_ASSERT_COVERED
+// markers that fire when called during pipelined render.  Routing render
+// callers through these helpers takes the snapshot path and never trips
+// the assertion.  When sim is on the main thread (the current default,
+// sm_bPipelinedSimRender = false) both branches are functionally identical
+// — the snapshot was captured microseconds earlier from the same values.
+//
+// On a snapshot-miss (noun added between capture and render, or noun isn't
+// in a locked zone) we fall back to the live read.  That's race-prone in
+// pipelined mode but safer than returning 0; the assertion will eventually
+// catch the gap if the caller's noun isn't getting captured.
+//----------------------------------------------------------------------------
+
+// On snapshot miss in pipelined mode (sm_bPipelinedSimRender == true, also
+// the gate for assertSnapshotCoverageEnabled), the live fallback would race
+// with sim AND fire the coverage assertion.  Return a safe default instead.
+// In non-pipelined mode, snapshot-and-live are sequential on the same thread
+// microseconds apart — falling through to live is safe and the assertion is
+// gated off, so we get the live value without complaint.
+inline int shipEnergyForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipEnergy( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pShip->energy();
+}
+
+inline int shipMaxEnergyForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipMaxEnergy( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 1;	// avoid div-by-zero in callers computing energy/max ratio
+	}
+	return pShip->maxEnergy();
+}
+
+inline int shipDamageForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipDamage( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pShip->damage();
+}
+
+inline int shipMaxDamageForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipMaxDamage( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 1;	// avoid div-by-zero
+	}
+	return pShip->maxDamage();
+}
+
+inline float shipSignatureForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipSignature( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pShip->signature();
+}
+
+inline float shipVelocityForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipVelocity( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pShip->velocity();
+}
+
+inline float shipMaxVelocityForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipMaxVelocity( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 1.0f;	// avoid div-by-zero in callers normalizing velocity
+	}
+	return pShip->maxVelocity();
+}
+
+inline float shipViewForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipView( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pShip->view();
+}
+
+inline float shipVisibilityForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipVisibility( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pShip->visibility();
+}
+
+inline float shipSensorForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+			return s.shipSensor( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0.0f;
+	}
+	return pShip->sensor();
+}
+
+// Damage ratio inverted (1.0 = healthy, 0.0 = destroyed).  Same routing as
+// the raw accessors above; computed from snapshot damage/maxDamage when
+// rendering, falls back to the live derived accessor otherwise.
+inline float shipDamageRatioInvForRender( const NounShip * pShip )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pShip->key() );
+		if ( idx >= 0 )
+		{
+			const int nMax = s.shipMaxDamage( idx );
+			if ( nMax > 0 )
+				return 1.0f - float( s.shipDamage( idx ) ) / float( nMax );
+			return 1.0f;
+		}
+		if ( assertSnapshotCoverageEnabled() )
+			return 1.0f;	// "looks healthy" — avoids both race and assertion flood
+	}
+	return pShip->damageRatioInv();
 }
 
 //----------------------------------------------------------------------------

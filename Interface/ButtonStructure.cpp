@@ -48,10 +48,11 @@ void ButtonStructure::onRender( RenderContext & context, const RectInt & window 
 
 		Font::push( context.display(), pFont, statusPos, status, WHITE );
 
-		// display damage bar
-		if ( m_Structure->damage() > 0 )
+		// display damage bar — Phase D D.5: route through snapshot.
+		const int nDmg = structureDamageForRender( m_Structure );
+		if ( nDmg > 0 )
 		{
-			float damage = 1.0f - (m_Structure->damage() / m_Structure->maxDamage());
+			float damage = 1.0f - (float(nDmg) / float(m_Structure->maxDamage()));
 			RectInt bar( window.m_Left, window.m_Bottom + 1, 
 				window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 			RectFloat barUV(0,0,1,1);

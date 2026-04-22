@@ -134,12 +134,12 @@ void ViewEngineering::onRender( RenderContext & context, const RectInt & window 
 	{
 		m_UpdateStatus = 0.0f;
 
-		// update the ship status
+		// update the ship status — Phase D: HUD reads route through snapshot.
 		String shipStatus;
-		shipStatus += String().format("Hull:<X;75;Color;ff00ffff>%d%%</Color>\n", int(pShip->damageRatioInv() * 100) );
-		shipStatus += String().format("Energy:<X;75;Color;ff00ffff>%d / %d</Color>\n", pShip->energy(), pShip->maxEnergy() );
-		shipStatus += String().format("Velocity:<X;75;Color;ff00ffff>%.1f / %.1f</Color>\n", pShip->velocity(), pShip->maxVelocity() );
-		shipStatus += String().format("Signature:<X;75;Color;ff00ffff>%.1f</Color>\n", pShip->signature() );
+		shipStatus += String().format("Hull:<X;75;Color;ff00ffff>%d%%</Color>\n", int(shipDamageRatioInvForRender(pShip) * 100) );
+		shipStatus += String().format("Energy:<X;75;Color;ff00ffff>%d / %d</Color>\n", shipEnergyForRender(pShip), shipMaxEnergyForRender(pShip) );
+		shipStatus += String().format("Velocity:<X;75;Color;ff00ffff>%.1f / %.1f</Color>\n", shipVelocityForRender(pShip), shipMaxVelocityForRender(pShip) );
+		shipStatus += String().format("Signature:<X;75;Color;ff00ffff>%.1f</Color>\n", shipSignatureForRender(pShip) );
 
 		shipStatus += "\nSYSTEMS:\n";
 
@@ -171,9 +171,9 @@ void ViewEngineering::onRender( RenderContext & context, const RectInt & window 
 				if ( WidgetCast<GadgetShield>( pGadget ) )
 					continue;
 				
-				shipStatus += String().format("%s<X;100>%d%%\n", 
-					pGadget->nounContext()->name(), 
-					int( pGadget->damageRatioInv() * 100 ) );
+				shipStatus += String().format("%s<X;100>%d%%\n",
+					pGadget->nounContext()->name(),
+					int( gadgetDamageRatioInvForRender( pGadget ) * 100 ) );
 			}
 
 		m_pShipStatus->setText( shipStatus );
@@ -233,18 +233,18 @@ void ViewEngineering::ButtonGadget::onRender( RenderContext & context, const Rec
 
 		// display damage percentage
 		String status;
-		status.format( "%d%%", int( m_rGadget->damageRatioInv() * 100) );
+		status.format( "%d%%", int( gadgetDamageRatioInvForRender( m_rGadget ) * 100) );
 
 		SizeInt stringSize( pFont->size( status ) );
 		PointInt stringPos( window.m_Right - stringSize.width, window.top );
 		Font::push( pDisplay, pFont, stringPos, status, YELLOW );
 
 		// display the damage bar
-		if ( m_rGadget->damage() > 0 )
+		if ( gadgetDamageForRender( m_rGadget ) > 0 )
 		{
 			if ( fmod( activeTime(), 1.0f ) < 0.5f )		// make the bar blink
 			{
-				float damage = m_rGadget->damageRatioInv();
+				float damage = gadgetDamageRatioInvForRender( m_rGadget );
 				RectInt bar( window.m_Left, window.m_Bottom + 1, 
 					window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 

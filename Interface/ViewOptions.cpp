@@ -223,7 +223,11 @@ void ViewOptions::onActivate()
 	m_KeyRemap = 0;
 
 	// initialize the video settings
-	CharString sDisplayMode( settings.get( "displayMode", "0:1024x768x32" ) );
+	// Default format is "WxH" (D3D12 backend) — D3D9's legacy "0:1024x768x32"
+	// format still works because PlatformWin's substring match keys off the
+	// resolution part, and exact-match selection picks the right item once
+	// the user saves their choice.
+	CharString sDisplayMode( settings.get( "displayMode", "1024x768" ) );
 	m_pVideoModeList->setSortEnable( false );
 	m_pVideoModeList->addColumn( 300, WHITE );
 	m_pVideoModeList->removeAllItems();
@@ -246,7 +250,10 @@ void ViewOptions::onActivate()
 	m_pButtonSoftCursor->setButtonDown( settings.get( "softwareCursor", (dword)0 ) != 0 );
 	m_pButtonHDR->setButtonDown( settings.get( "HDR", 1 ) != 0 );
 	m_pButtonShadows->setButtonDown( settings.get( "enableShadows", 1 ) != 0 );
-	m_pButtonDisableShaders->setButtonDown( settings.get( "useFixedFunction", DisplayDevice::sm_bUseFixedFunction) != 0 );
+	// useFixedFunction setting removed — auto-detected from device shader
+	// version at startup (DarkSpaceClient.cpp).  In-game button toggles the
+	// runtime flag but doesn't persist.
+	m_pButtonDisableShaders->setButtonDown( DisplayDevice::sm_bUseFixedFunction );
 
 	// set the texture detail
 	m_pTexturesSlider->setPosition( TextToScale( settings.get( "textureDetail", "HIGH" ) ) );
@@ -616,13 +623,11 @@ bool ViewOptions::onButtonShadows(const Message & msg)
 
 bool ViewOptions::onButtonDisableShaders(const Message & msg)
 {
-	bool bDisableShaders = m_pButtonDisableShaders->buttonDown();
-
-	DisplayDevice::sm_bUseFixedFunction = bDisableShaders;
-
-	Settings settings( CLIENT_SETTINGS );
-	settings.put( "useFixedFunction", bDisableShaders );
-
+	// Toggle runtime flag only — useFixedFunction is auto-detected at
+	// startup based on shader version, no longer persisted to config.
+	// Under D3D12 the toggle has no effect (D3D12 always uses shaders);
+	// retained for the legacy D3D9 path on ancient hardware.
+	DisplayDevice::sm_bUseFixedFunction = m_pButtonDisableShaders->buttonDown();
 	return true;
 }
 

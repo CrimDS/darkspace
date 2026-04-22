@@ -55,17 +55,21 @@ void ButtonUnit::onRender( RenderContext & context, const RectInt & window )
 		Font * pFont = windowStyle()->font();
 		ASSERT( pFont );
 
+		// Phase D D.5: route unit damage through snapshot.
+		const int nDmg = unitDamageForRender( m_Unit );
+		const int nMax = m_Unit->maxDamage();
+
 		WideString sHealth;
-		sHealth.format( STR("%d%%"), 100 - ((m_Unit->damage() * 100) / m_Unit->maxDamage()) );
+		sHealth.format( STR("%d%%"), nMax > 0 ? 100 - ((nDmg * 100) / nMax) : 100 );
 
 		SizeInt szHealth( pFont->size( sHealth ) );
 		PointInt ptHealth( window.right - szHealth.width, window.bottom - szHealth.height );
 		Font::push( context.display(), pFont, ptHealth, sHealth, WHITE );
 
 		// display damage bar
-		if ( m_Unit->damage() > 0 )
+		if ( nDmg > 0 )
 		{
-			float damage = 1.0f - (m_Unit->damage() / m_Unit->maxDamage());
+			float damage = 1.0f - (float(nDmg) / float(nMax > 0 ? nMax : 1));
 			RectInt bar( window.m_Left, window.m_Bottom + 1, 
 				window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 			RectFloat barUV(0,0,1,1);

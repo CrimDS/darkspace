@@ -185,7 +185,7 @@ void ViewTactical::onActivate()
 	m_fYawV = 0.0f;
 	m_SetHeading = pShip->heading();
 	m_SetHeadingV = 0.0f;
-	m_SetVelocity = pShip->velocity();
+	m_SetVelocity = shipVelocityForRender( pShip );
 	m_SetVelocityV = 0.0f;
 	m_Adjust = false;
 
@@ -426,7 +426,7 @@ void ViewTactical::onUpdate( float t )
 			(pShip->jumpDrive() != NULL && (pShip->jumpDrive()->engaged() || pShip->jumpDrive()->jumping())) )
 		{
 			// ship is under AI control, make controls match the AI
-			m_SetVelocity = pShip->velocity();
+			m_SetVelocity = shipVelocityForRender( pShip );
 			m_SetVelocityV = 0.0f;
 			m_SetHeading = pShip->heading();
 			m_SetHeadingV = 0.0f;
@@ -466,9 +466,10 @@ void ViewTactical::onUpdate( float t )
 	{
 		// velocity is being changed
 		m_SetVelocity += m_SetVelocityV * t;
-		if ( m_SetVelocity > pShip->maxVelocity() )
+		const float fMaxVel = shipMaxVelocityForRender( pShip );
+		if ( m_SetVelocity > fMaxVel )
 		{
-			m_SetVelocity = pShip->maxVelocity();
+			m_SetVelocity = fMaxVel;
 			m_SetVelocityV = 0.0f;
 			m_UpdateControl = true;
 		}
@@ -499,11 +500,13 @@ void ViewTactical::onUpdate( float t )
 		m_BeginControl = false;
 	}
 
+	const float fMaxVelocity = shipMaxVelocityForRender( pShip );
+	const float fSafeMaxVel  = ( fMaxVelocity > 0.0f ) ? fMaxVelocity : 1.0f;	// avoid div-by-zero
 	if (! m_pVelocityBar->sliding() )
-		m_pVelocityBar->setPosition( m_SetVelocity / pShip->maxVelocity() );
+		m_pVelocityBar->setPosition( m_SetVelocity / fSafeMaxVel );
 
-	float normalizedVelocity = Clamp( pShip->velocity(), 0.0f, pShip->maxVelocity() );
-	m_pVelocityBar->setPosition2( normalizedVelocity / pShip->maxVelocity() );
+	float normalizedVelocity = Clamp( shipVelocityForRender( pShip ), 0.0f, fMaxVelocity );
+	m_pVelocityBar->setPosition2( normalizedVelocity / fSafeMaxVel );
 	m_pVelocityText->setText( CharString().format( "Velocity: %.1f / %.1f", normalizedVelocity, m_SetVelocity) );
 	
 	if ( m_bYawControl )
@@ -591,18 +594,23 @@ void ViewTactical::onUpdate( float t )
 			float fDistance = (pShip->worldPosition() - pContact->worldPosition()).magnitude();
 			float fDetectRange = 0.0f;
 
+			// Phase D: NounShip stats route through snapshot during render.
+			// pEnemyPlanet->view()/sensor() (NounPlanet) not yet routed —
+			// the assertion will surface them in next audit pass.
+			const float fOwnSignature  = shipSignatureForRender( pShip );
+			const float fOwnVisibility = shipVisibilityForRender( pShip );
 			if ( WidgetCast<NounShip>( pContact ) )
 			{
 				NounShip * pEnemyShip = (NounShip *)pContact;
-				float fVisibleRange = (pShip->radius() * pShip->visibility()) * pEnemyShip->view();
-				float fSensorRange = pShip->signature() * pEnemyShip->sensor();
+				float fVisibleRange = (pShip->radius() * fOwnVisibility) * shipViewForRender( pEnemyShip );
+				float fSensorRange = fOwnSignature * shipSensorForRender( pEnemyShip );
 				fDetectRange = Max( fVisibleRange, fSensorRange );
 			}
 			else if ( WidgetCast<NounPlanet>( pContact ) )
 			{
 				NounPlanet * pEnemyPlanet = (NounPlanet *)pContact;
-				float fVisibleRange = (pShip->radius() * pShip->visibility()) * pEnemyPlanet->view();
-				float fSensorRange = pShip->signature() * pEnemyPlanet->sensor();
+				float fVisibleRange = (pShip->radius() * fOwnVisibility) * pEnemyPlanet->view();
+				float fSensorRange = fOwnSignature * pEnemyPlanet->sensor();
 
 				fDetectRange = Max( fVisibleRange, fSensorRange );
 				if (fDetectRange > PLANET_SCANNER_RANGE )
@@ -1347,7 +1355,7 @@ void ViewTactical::onRender( RenderContext & context, const RectInt & w )
 	}
 
 	if ( ViewGame::sm_pViewGame != NULL )
-		ViewGame::sm_pViewGame->renderViewGame( context, w, pShip->damage() > 0 );
+		ViewGame::sm_pViewGame->renderViewGame( context, w, shipDamageForRender( pShip ) > 0 );
 
 	context.endScene();
 }

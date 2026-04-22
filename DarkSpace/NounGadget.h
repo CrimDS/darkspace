@@ -168,11 +168,15 @@ public:
 	virtual bool			reload( Noun * pWhom );			// reload gadget
 
 	virtual void			useMode( int mode );			// set use mode
-	virtual void			use( dword when, Noun * pTarget, 
+	virtual void			use( dword when, Noun * pTarget,
 								bool shift );				// use gadget, returns created object if any
-	virtual int				useEnergy( dword nTick, 
+	virtual int				useEnergy( dword nTick,
 								int energy );
 	virtual bool			updateLogic();						// gadget specific AI...
+
+	// Phase D D.5 — write per-gadget damage to the snapshot.  Reads through
+	// gadgetDamageForRender / gadgetDamageRatioInvForRender route here.
+	virtual void			captureSnapshotState( RenderSnapshot & out, int idx ) const;
 
 	// Helpers
 	void					message( const char * pMessage, bool a_bAllowRemote = false );
@@ -238,6 +242,7 @@ inline bool NounGadget::cooledDown() const
 
 inline int NounGadget::damage() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounGadget::damage()" );
 	return m_nDamage;
 }
 
@@ -317,8 +322,48 @@ inline dword NounGadget::mountFlags() const
 }
 
 //----------------------------------------------------------------------------
+// Phase D D.5 — render-side accessors for gadget damage.  Same routing
+// pattern as the NounShip *ForRender helpers in NounShip.h: snapshot
+// lookup if rendering-from-snapshot, safe default on miss in pipelined
+// mode, otherwise live read.  Reads from the per-noun damage slots
+// populated by NounGadget::captureSnapshotState (which routes through
+// RenderSnapshot::setNounDamage into the same arrays NounShip uses).
+//----------------------------------------------------------------------------
 
+inline int gadgetDamageForRender( const NounGadget * pGadget )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pGadget->key() );
+		if ( idx >= 0 )
+			return s.shipDamage( idx );		// per-noun slot, despite the "ship" name
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pGadget->damage();
+}
 
+inline float gadgetDamageRatioInvForRender( const NounGadget * pGadget )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pGadget->key() );
+		if ( idx >= 0 )
+		{
+			const int nMax = s.shipMaxDamage( idx );
+			if ( nMax > 0 )
+				return 1.0f - float( s.shipDamage( idx ) ) / float( nMax );
+			return 1.0f;
+		}
+		if ( assertSnapshotCoverageEnabled() )
+			return 1.0f;
+	}
+	return pGadget->damageRatioInv();
+}
+
+//----------------------------------------------------------------------------
 
 #endif
 

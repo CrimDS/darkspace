@@ -413,7 +413,7 @@ void ViewGame::onUpdate( float t )
 					GadgetBeamWeapon * pBeamWeapon = WidgetCast<GadgetBeamWeapon>( pGadget );
 					bool canPointDefense = pBeamWeapon != NULL ? pBeamWeapon->allowPointDefense() : false;
 
-					bool isGadgetDamaged = pGadget->damage() > 0;
+					bool isGadgetDamaged = gadgetDamageForRender( pGadget ) > 0;
 					bool isGadgetSlot = WidgetCast<GadgetSlot>( pGadget ) != NULL;
 					bool isUseMode = pGadget->useModeCount() > 1;
 
@@ -482,15 +482,20 @@ void ViewGame::onUpdate( float t )
 	}
 
 
-	// update the energy bar
-	m_pEnergyBar->setPosition( pShip->energyRatio() );
-	m_pEnergyText->setText( CharString().format( "Energy: %.1f", float( pShip->energy() ) / 1000.0f ) );
+	// update the energy bar — Phase D: route through snapshot during render.
+	const int nEnergy    = shipEnergyForRender( pShip );
+	const int nMaxEnergy = shipMaxEnergyForRender( pShip );
+	const float fEnergyRatio = nMaxEnergy > 0 ? float( nEnergy ) / float( nMaxEnergy ) : 0.0f;
+	m_pEnergyBar->setPosition( fEnergyRatio );
+	m_pEnergyText->setText( CharString().format( "Energy: %.1f", float( nEnergy ) / 1000.0f ) );
 	// update the hull bar
-	m_pHullBar->setPosition( pShip->damageRatioInv() );
-	m_pHullText->setText( CharString().format("Hull: %d%%", int( pShip->damageRatioInv() * 100 ) ) );
+	const float fDamageRatioInv = shipDamageRatioInvForRender( pShip );
+	m_pHullBar->setPosition( fDamageRatioInv );
+	m_pHullText->setText( CharString().format("Hull: %d%%", int( fDamageRatioInv * 100 ) ) );
 	// update the signature bar
-	m_pSignatureBar->setPosition( Clamp( pShip->signature(), 0.0f, 50.0f ) / 50.0f  );
-	m_pSignatureText->setText( CharString().format( "Signature: %.1f", pShip->signature() ) );
+	const float fSignature = shipSignatureForRender( pShip );
+	m_pSignatureBar->setPosition( Clamp( fSignature, 0.0f, 50.0f ) / 50.0f  );
+	m_pSignatureText->setText( CharString().format( "Signature: %.1f", fSignature ) );
 
 	// check for enemy ship near
 	m_bRedAlert = false;
@@ -1659,6 +1664,18 @@ void ViewGame::changeMode( Mode mode )
 		switch( m_Mode )
 		{
 		case TACTICAL:
+			// Force an instant camera snap to the freshly-computed tactical
+			// camera position for the first frame — skip the 1-second
+			// interpolation that would otherwise sweep from
+			// GameDocument::s_vCamera (possibly at a far star from the nav
+			// view) to the new near-ship tactical camera.  That sweep produced
+			// purple engine-trail streaks and oscillating HUD distance
+			// readouts after F2 → spacebar-on-star → F2, because each frame
+			// the camera moved thousands of units between ship and star.
+			// Setting s_fCamera past the snap threshold makes
+			// ViewTactical::onUpdate take its else-branch (direct assign) on
+			// the first frame; subsequent frames resume normal tracking.
+			GameDocument::s_fCamera = 1.0f;		// >= CAMERA_SNAP_TIME
 			m_pViewNavigation->hideWindow();
 			m_pViewTactical->showWindow();
 			m_pViewPlanet->hideWindow();

@@ -19,6 +19,25 @@ cbuffer CBPostProcess : register(b0)
 };
 
 //-----------------------------------------------------------------------------
+// Bayer 4x4 ordered dither — inlined from Common.hlsli (this file is loaded
+// via D3DCompileFromFile by DisplayEffectHDR; rather than depend on the
+// include search path being set, the helper lives here directly).
+// Same constants as Common.hlsli.  ±2/255 amplitude.
+//-----------------------------------------------------------------------------
+float orderedDither4x4( float2 screenPos )
+{
+    static const float kBayer4x4[16] = {
+         0.0,  8.0,  2.0, 10.0,
+        12.0,  4.0, 14.0,  6.0,
+         3.0, 11.0,  1.0,  9.0,
+        15.0,  7.0, 13.0,  5.0
+    };
+    uint2 p = (uint2)screenPos;
+    uint  i = (p.x & 3u) + (p.y & 3u) * 4u;
+    return ( kBayer4x4[i] / 16.0 - 0.5 ) * (4.0 / 255.0);
+}
+
+//-----------------------------------------------------------------------------
 // Textures and Samplers
 //-----------------------------------------------------------------------------
 
@@ -125,12 +144,19 @@ float4 PS_VertBlur(VS_PP_OUTPUT input) : SV_TARGET
 }
 
 //-----------------------------------------------------------------------------
-// PS_Scale: Multiply by fScale (used for additive bloom composite)
+// PS_Scale: Multiply by fScale (used for additive bloom composite).
+// Dither the bloom contribution before additive blend into the scene RT —
+// the bloom RT is R8G8B8A8 so the blurred bloom gradient is 8-bit-quantized,
+// which composites as visible concentric rings in soft halos around bright
+// objects (planet edges, sun rim).  Bayer 4x4 breaks them up at the same
+// magnitude used by the material-shader dither in PassThrough/Default.
 //-----------------------------------------------------------------------------
 
 float4 PS_Scale(VS_PP_OUTPUT input) : SV_TARGET
 {
-    return tSource.Sample(sLinear, input.vUV) * fScale;
+    float4 vBloom = tSource.Sample(sLinear, input.vUV) * fScale;
+    vBloom.rgb += orderedDither4x4( input.vPosition.xy );
+    return vBloom;
 }
 
 //-----------------------------------------------------------------------------

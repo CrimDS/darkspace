@@ -89,9 +89,9 @@ void LayoutRepairQueue::ButtonGadget::onRender( RenderContext & context, const R
 		Font * pFont = windowStyle()->font();
 		ASSERT( pFont );
 
-		// display damage percentage
+		// display damage percentage — Phase D D.5: route through snapshot.
 		WideString status;
-		status.format( STR("%d%%"), int( m_rGadget->damageRatioInv() * 100) );
+		status.format( STR("%d%%"), int( gadgetDamageRatioInvForRender( m_rGadget ) * 100) );
 
 		SizeInt stringSize( pFont->size( status ) );
 		PointInt stringPos( window.m_Right - stringSize.width, window.top );
@@ -108,11 +108,11 @@ void LayoutRepairQueue::ButtonGadget::onRender( RenderContext & context, const R
 		}
 
 		// display the damage bar
-		if ( m_rGadget->damage() > 0 )
+		if ( gadgetDamageForRender( m_rGadget ) > 0 )
 		{
 			if ( fmod( activeTime(), 1.0f ) < 0.5f )		// make the bar blink
 			{
-				float damage = m_rGadget->damageRatioInv();
+				float damage = gadgetDamageRatioInvForRender( m_rGadget );
 				RectInt bar( window.m_Left, window.m_Bottom + 1, 
 					window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 

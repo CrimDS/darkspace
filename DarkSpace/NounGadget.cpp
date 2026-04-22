@@ -192,6 +192,14 @@ int NounGadget::maxDamage() const
 	return 2500;
 }
 
+void NounGadget::captureSnapshotState( RenderSnapshot & out, int idx ) const
+{
+	// Direct member read; sim-thread context, assertion never armed here.
+	// maxDamage() is virtual but base/most overrides return constants, so
+	// it's safe to call directly during capture (no race).
+	out.setNounDamage( idx, m_nDamage, maxDamage() );
+}
+
 int NounGadget::durability() const
 {
 	return 5;

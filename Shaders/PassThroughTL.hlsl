@@ -49,13 +49,23 @@ VSTL_OUTPUT vs_main(VSTL_INPUT v)
 
 float4 ps_main(VSTL_OUTPUT input) : SV_TARGET
 {
+    float4 vPixel;
     if (bEnableDiffuse)
     {
         float4 texColor = tDiffuse.Sample(sLinear, input.vUV);
-        return input.vDiffuse * texColor;
+        vPixel = input.vDiffuse * texColor;
     }
     else
     {
-        return input.vDiffuse;
+        vPixel = input.vDiffuse;
     }
+
+    // Ordered dither — matches PassThrough.hlsl/PassThroughL.hlsl/Default.hlsl
+    // for consistent sprite output.  Pre-transformed (TL) primitives are HUD,
+    // overlays, and screen-space sprites; same DXT compression banding shows
+    // here as on world-space sprites.  See orderedDither4x4 in Common.hlsli.
+    float d = orderedDither4x4( input.vPosition.xy );
+    vPixel.rgba += d;
+
+    return vPixel;
 }

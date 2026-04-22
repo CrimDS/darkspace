@@ -304,7 +304,7 @@ void NounShip::preRender( RenderContext &context,
 		}
 
 		float fContextAlpha = context.alpha();
-		float fAlpha = m_fFade * visibility(); 
+		float fAlpha = m_fFade * shipVisibilityForRender( this );
 		if ( isLocal() && fAlpha < 0.25f )
 			fAlpha = 0.25f;
 
@@ -470,6 +470,21 @@ void NounShip::update()
 	m_LastSignature *= calculateModifier( MT_SIGNATURE, true );
 	// reset repaired damage
 	m_nRepairedDamage = 0;
+}
+
+void NounShip::captureSnapshotState( RenderSnapshot & out, int idx ) const
+{
+	// Direct member reads bypass the inline accessors' SNAPSHOT_ASSERT_COVERED
+	// markers, which is correct: this IS the snapshot capture path that
+	// render-side code is supposed to route through.  Always called from sim
+	// thread, where the assertion flag is never set.
+	out.setShipState( idx,
+		m_Energy, m_MaxEnergy,
+		m_Damage, m_MaxDamage,
+		m_LastSignature );
+	out.setShipMotion( idx,
+		m_fVelocity, m_MaxVelocity,
+		m_View, m_Visibility, m_Sensor );
 }
 
 void NounShip::collision( Noun * pCollide, const Vector3 & intersect )

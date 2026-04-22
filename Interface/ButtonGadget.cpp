@@ -215,12 +215,12 @@ void ButtonGadget::onRender( RenderContext & context, const RectInt & window )
 				sWide, YELLOW );
 		}
 
-		// display the damage bar
-		if ( pGadget->damage() > 0 )
+		// display the damage bar — Phase D D.5: route through snapshot.
+		if ( gadgetDamageForRender( pGadget ) > 0 )
 		{
 			if ( (pDoc->tick() % 10) < 6 )		// make the bar blink
 			{
-				float damage = pGadget->damageRatioInv();
+				float damage = gadgetDamageRatioInvForRender( pGadget );
 				RectInt bar( window.m_Left, window.m_Bottom + 1, 
 					window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 

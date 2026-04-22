@@ -57,8 +57,11 @@ public:
 	void				release();
 	void				simulate( dword nTick );
 
-	void				inflictDamage( dword nWhen, Noun * pFrom, 
-							int damage, dword type, 
+	// Phase D D.5: write per-unit damage to the snapshot for HUD reads.
+	virtual void		captureSnapshotState( RenderSnapshot & out, int idx ) const;
+
+	void				inflictDamage( dword nWhen, Noun * pFrom,
+							int damage, dword type,
 							const Vector3 & direction );
 
 	// NounGame interface
@@ -157,7 +160,24 @@ inline s16 NounUnit::hex() const
 
 inline int NounUnit::damage() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounUnit::damage()" );
 	return m_Damage;
+}
+
+// Phase D D.5 — render-side accessor.  See gadgetDamageForRender for the
+// pattern.  Reuses the per-noun damage slots (shipDamage/shipMaxDamage).
+inline int unitDamageForRender( const NounUnit * pUnit )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pUnit->key() );
+		if ( idx >= 0 )
+			return s.shipDamage( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pUnit->damage();
 }
 
 inline float NounUnit::experience() const

@@ -713,10 +713,10 @@ void ViewSelectShip::onSelectShip( NounShip * pShip, Noun * pSpawn )
 		if ( nMyFactionId != nShipFactionId )
 			sRequire += "<color;ff0000ff>FACTION INVALID!</color>\n";
 
-		// show hull damage if any...
-		if ( pShip->damage() > 0 )
+		// show hull damage if any... — Phase D: route through snapshot during render.
+		if ( shipDamageForRender( pShip ) > 0 )
 		{
-			int nDamage = (int)(pShip->damageRatioInv() * 100);
+			int nDamage = (int)(shipDamageRatioInvForRender( pShip ) * 100);
 			if ( pShip->isDestroyed() )
 				nDamage = 5;		// if destroyed, it will spawn with alteast 5% hull..
 

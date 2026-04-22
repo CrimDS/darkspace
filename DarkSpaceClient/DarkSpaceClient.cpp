@@ -492,7 +492,11 @@ int CClientApp::StartGame()
 	config.applicationName.format("DarkSpace v%u (Build %u)", GetProgramVersion(), GetProgramBuild() );
 	config.displayMode = settings.get( "displayMode", "" );
 	config.bWindowed = settings.get( "windowed", (dword)0) != 0;
-	config.eFSAA = DisplayDevice::FSAA_NONE; //DisplayDevice::findFSAA( settings.get( "FSAA", "FSAA_NONE" ) );
+	// FSAA setting removed — D3D12 uses post-process FXAA (always on); the
+	// MSAA path is D3D9-only and the config value never had any effect under
+	// D3D12.  Hardcoded to NONE; the platform/display init API still takes
+	// the field for D3D9 backward compat.
+	config.eFSAA = DisplayDevice::FSAA_NONE;
 	config.bSoftwareCursor = settings.get( "softwareCursor", (dword)0 ) != 0;
 	config.bInvertButtons = settings.get( "invertButtons", (dword)0 ) != 0;
 	config.audioKhz = settings.get( "audioKhz", 44100 );
@@ -515,12 +519,23 @@ int CClientApp::StartGame()
 	// "parallelSimulate=0" in config.ini to fall back to the serial loop.
 	WorldContext::sm_bParallelSimulate = settings.get( "parallelSimulate", (dword)1 ) != 0;
 
-	// KNOWN BROKEN — do not set parallelPreRender=1 in config.  The parallel
-	// preRender prototype is retained as scaffolding but exhibits visible
-	// transparency-order flicker and is slower than serial due to lock
-	// contention on shared render caches (Material, PrimitiveFactory, etc.).
-	// See darkspace/Docs/Phase3_SimRenderSplit.md for the architecture that
-	// will replace it.
+	// Parallel preRender: leave OFF.  The scaffolding (per-worker primitive
+	// stacks, m_nFirstClaimChild stack-order, m_ChildOrder within-material
+	// sort, child-aware transform-peephole guard) is in place and addresses
+	// the bugs the original audit identified — but flipping the flag still
+	// produces severe transform corruption (same mesh rendering at multiple
+	// orientations per frame, frame-to-frame jitter).  Suspect categories
+	// that would need to be solved before this can ship:
+	//   - Noun::preRender's swap-and-restore on m_Position/m_Frame is
+	//     per-instance but reads can race with sim-thread-style mutators
+	//     on shared lookups (turret-reads-target-position patterns).
+	//   - Material::m_TopTransform shared across workers; the early-return
+	//     dedup at addChild can drop legitimate transforms if two workers
+	//     happen to push the same instance.
+	//   - RenderContext::pushState/popState on the shared m_StateList from
+	//     any worker subtree that uses SaveState — corrupts the stack.
+	// Re-enabling needs a deeper audit + likely per-worker RenderContext
+	// state and per-material bookkeeping richer than what's there today.
 	RenderContext::sm_bParallelPreRender = false;
 
 	// Stage 3.2 of the sim/render split: Noun::preRender temporarily swaps
@@ -613,10 +628,13 @@ int CClientApp::StartGame()
 		pPlatform->audio()->setVolume(  fVolume / 100.0f );
 	}
 
-	// check the pixel/vertex shader, disable by default if less than 3.0
+	// Auto-detect: enable fixed-function only if the device can't do shaders.
+	// D3D12 always supports shaders; the legacy DisplayD3D (DX9) path can
+	// fall through to fixed-function on ancient hardware.  No config override
+	// — useFixedFunction was removed since users can't meaningfully choose.
 	DisplayDevice::Ref pDevice = pPlatform->display();
-	bool bUseFixedFunction = pDevice->pixelShaderVersion() < 3.0f || pDevice->vertexShaderVersion() < 3.0f;
-	DisplayDevice::sm_bUseFixedFunction = settings.get( "useFixedFunction", bUseFixedFunction ) != 0;
+	DisplayDevice::sm_bUseFixedFunction =
+		pDevice->pixelShaderVersion() < 3.0f || pDevice->vertexShaderVersion() < 3.0f;
 
 	// set the exit value to non-zero, so if we crash then the bug report will run next time
 	settings.put( "exit", 1 );

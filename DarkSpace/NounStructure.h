@@ -56,8 +56,11 @@ public:
 
 	void			initialize();
 	void			interact( NounInteraction nInterfaction, Noun * pWidth, int nTicks );
-	void			inflictDamage( dword nWhen, Noun * pFrom, int damage, dword type, 
+	void			inflictDamage( dword nWhen, Noun * pFrom, int damage, dword type,
 						const Vector3 & direction );
+
+	// Phase D D.5: write per-structure damage to the snapshot for HUD reads.
+	virtual void	captureSnapshotState( RenderSnapshot & out, int idx ) const;
 
 	// Accessors
 	virtual int		maxDamage() const;				// how much damage can this structure take
@@ -145,7 +148,23 @@ inline u16 NounStructure::hex() const
 
 inline int NounStructure::damage() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounStructure::damage()" );
 	return m_Damage;
+}
+
+// Phase D D.5 — render-side accessor.  Same routing pattern as gadget/unit.
+inline int structureDamageForRender( const NounStructure * pStructure )
+{
+	if ( isRenderingFromSnapshot() )
+	{
+		const RenderSnapshot & s = RenderSnapshotRing::instance().readSlot();
+		const int idx = s.findIndex( pStructure->key() );
+		if ( idx >= 0 )
+			return s.shipDamage( idx );
+		if ( assertSnapshotCoverageEnabled() )
+			return 0;
+	}
+	return pStructure->damage();
 }
 
 inline Material * NounStructure::icon() const

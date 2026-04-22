@@ -90,6 +90,11 @@ bool NounStructure::canInteract( NounInteraction nInteraction, Noun * pWith )
 	return false;
 }
 
+void NounStructure::captureSnapshotState( RenderSnapshot & out, int idx ) const
+{
+	out.setNounDamage( idx, m_Damage, maxDamage() );
+}
+
 void NounStructure::initialize()
 {
 	Noun::initialize();

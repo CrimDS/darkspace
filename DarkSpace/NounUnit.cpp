@@ -153,6 +153,11 @@ void NounUnit::release()
 	m_pHome = NULL;
 }
 
+void NounUnit::captureSnapshotState( RenderSnapshot & out, int idx ) const
+{
+	out.setNounDamage( idx, m_Damage, maxDamage() );
+}
+
 void NounUnit::simulate( dword nTick )
 {
 	if (! isSleeping() )

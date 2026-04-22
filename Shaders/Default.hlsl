@@ -281,5 +281,13 @@ float4 ps_main(VS_OUTPUT input) : SV_TARGET
     if (bEnableLightMap)
         vPixel.xyz += tLightMap.Sample(sLinear, input.vUV).xyz;
 
+    // Ordered dither to break up DXT-compressed source banding (atmosphere
+    // halos, glow sprites, soft alpha gradients).  Same fix that was applied
+    // to PassThrough.hlsl/PassThroughL.hlsl for the sun sprite — bring all
+    // lit-material sprite output up to the same standard.  See
+    // orderedDither4x4 in Common.hlsli.
+    float d = orderedDither4x4( input.vPosition.xy );
+    vPixel.rgba += d;
+
     return saturate(vPixel);
 }

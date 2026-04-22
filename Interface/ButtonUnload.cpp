@@ -53,10 +53,12 @@ void ButtonUnload::onRender( RenderContext & context, const RectInt & window )
 		{
 			NounUnit * pUnit = (NounUnit *)pCargo;
 
-			// display damage bar
-			if ( pUnit->damage() > 0 )
+			// display damage bar — Phase D D.5: route through snapshot.
+			const int nDmg = unitDamageForRender( pUnit );
+			if ( nDmg > 0 )
 			{
-				float damage = 1.0f - (pUnit->damage() / pUnit->maxDamage());
+				const int nMax = pUnit->maxDamage();
+				float damage = 1.0f - (float(nDmg) / float(nMax > 0 ? nMax : 1));
 				RectInt bar( window.m_Left, window.m_Bottom + 1, 
 					window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 				RectFloat barUV(0,0,1,1);

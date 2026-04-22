@@ -10,6 +10,7 @@
 #define NOUNGAME_H
 
 #include "World/Noun.h"
+#include "World/RenderSnapshot.h"		// for SNAPSHOT_ASSERT_COVERED in inline accessors
 #include "GameDll.h"
 
 class GameContext;
@@ -137,6 +138,7 @@ inline GameContext * NounGame::gameContext() const
 
 inline float NounGame::signature() const
 {
+	SNAPSHOT_ASSERT_COVERED( "NounGame::signature()" );
 	return m_LastSignature;
 }
 

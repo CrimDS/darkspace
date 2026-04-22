@@ -144,9 +144,10 @@ void ButtonContact::onRender( RenderContext & context, const RectInt & window )
 	// display the damage bar
 	if ( WidgetCast<NounShip>( pContact ) )
 	{
-		if ( ((NounShip *)pContact)->damage() > 0 )
+		NounShip * pShip = (NounShip *)pContact;
+		if ( shipDamageForRender( pShip ) > 0 )
 		{
-			float damage = ((NounShip *)pContact)->damageRatioInv();
+			float damage = shipDamageRatioInvForRender( pShip );
 			RectInt bar( window.m_Left, window.m_Bottom + 1, 
 				window.m_Right - (window.width() * (1.0f - damage)), window.m_Bottom + 3 );
 
