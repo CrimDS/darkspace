@@ -32,8 +32,9 @@ VSL_OUTPUT vs_main(VSL_INPUT v)
 float4 ps_main(VSL_OUTPUT input) : SV_TARGET
 {
     float4 vPixel;
+    float4 vTex = bEnableDiffuse ? tDiffuse.Sample(sLinear, input.vUV) : float4(1,1,1,1);
     if (bEnableDiffuse)
-        vPixel = input.vDiffuse * tDiffuse.Sample(sLinear, input.vUV);
+        vPixel = input.vDiffuse * vTex;
     else
         vPixel = input.vDiffuse;
 
@@ -41,10 +42,14 @@ float4 ps_main(VSL_OUTPUT input) : SV_TARGET
     if (bEnableAmbient)
     {
         if (bEnableDiffuse)
-            vPixel.xyz += tDiffuse.Sample(sLinear, input.vUV).xyz * vMatAmbient.xyz * vGlobalAmbient.xyz;
+            vPixel.xyz += vTex.xyz * vMatAmbient.xyz * vGlobalAmbient.xyz;
         else
             vPixel.xyz += vMatAmbient.xyz * vGlobalAmbient.xyz;
     }
+
+    // Add emissive (see PassThrough.hlsl — required for emissive-only
+    // materials like nebula skyboxes which have m_Diffuse=(0,0,0)).
+    vPixel.xyz += vTex.xyz * vMatEmissive.xyz;
 
     // Break up 8-bit framebuffer quantisation on smooth alpha gradients
     // (concentric-band artifact on translucent sprite rings).  See

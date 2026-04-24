@@ -102,6 +102,10 @@
       </ImportLibrary>
       <AdditionalDependencies>DarkSpaceD.lib;GadgetsD.lib;InterfaceD.lib;</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Message>Copying shaders to $(OutDir)Shaders</Message>
+      <Command>xcopy /D /Y /I /E "$(ProjectDir)..\Shaders\*" "$(OutDir)Shaders\"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <Midl>
@@ -157,6 +161,10 @@
       <AdditionalDependencies>DarkSpace.lib;Gadgets.lib;Interface.lib;</AdditionalDependencies>
       <LinkTimeCodeGeneration>UseFastLinkTimeCodeGeneration</LinkTimeCodeGeneration>
     </Link>
+    <PostBuildEvent>
+      <Message>Copying shaders to $(OutDir)Shaders</Message>
+      <Command>xcopy /D /Y /I /E "$(ProjectDir)..\Shaders\*" "$(OutDir)Shaders\"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="DarkSpaceClient.cpp">
