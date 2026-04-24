@@ -26,3 +26,5 @@ ReleaseLinux/
 .Constants.ini.swo
 *.recipe
 *.ilk
+*.ipdb
+*.iobj
