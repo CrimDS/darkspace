@@ -34,6 +34,8 @@
 #include "Interface/WindowEnhancement.h"
 #include "Interface/ViewTactical.h"
 
+#include "World/RenderSnapshot.h"	// pinForFrame / setRenderingFromSnapshot for camera read
+
 
 //----------------------------------------------------------------------------
 
@@ -273,6 +275,22 @@ void ViewTactical::onUpdate( float t )
 	// calculate the snap strength, 1.0f is full snap, 0.0f is no snap
 	float snap = Min( m_CameraLockTime, CAMERA_SNAP_TIME ) / CAMERA_SNAP_TIME;
 
+	// Pin the latest-published render snapshot for the duration of the camera
+	// math below.  Without this, pFocus->worldPosition() / pTarget->world-
+	// Position() walk the live parent chain, which the sim thread mutates at
+	// 20 Hz under sm_bPipelinedSimRender.  The scene-graph render a moment
+	// later reads those same positions from the snapshot — so the camera
+	// stepped at 20 Hz while the ship rendered at snapshot cadence,
+	// producing a forward/back wobble locked to sim-tick boundaries.
+	// Routing camera reads through the snapshot lines both up.
+	//
+	// Noun::calculateWorld() already has the snapshot short-circuit; the
+	// only thing missing was the pin + thread-local flag outside scene
+	// render.  Safe to nest with InterfaceContext::render's own pin because
+	// the 3-slot ring tolerates a reader holding the same slot repeatedly.
+	RenderSnapshotRing::instance().pinForFrame();
+	setRenderingFromSnapshot( true );
+
 	// destination camera frame
 	switch( m_CameraMode )
 	{
@@ -416,6 +434,12 @@ void ViewTactical::onUpdate( float t )
 		GameDocument::s_vCamera = sm_CameraPosition;
 		m_Adjust = false;
 	}
+
+	// Release the snapshot pin taken above the camera-mode switch.  Sites
+	// further down in onUpdate (control widgets, contact scan, chat) read
+	// live state by design.
+	setRenderingFromSnapshot( false );
+	RenderSnapshotRing::instance().releaseFrame();
 
 	//----------------------------------------------------------------------------
 

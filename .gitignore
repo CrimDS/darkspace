@@ -29,3 +29,4 @@ ReleaseLinux/
 *.ipdb
 *.iobj
 Bin/dbghelp.dll
+*.FileListAbsolute.txt
