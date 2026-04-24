@@ -28,3 +28,4 @@ ReleaseLinux/
 *.ilk
 *.ipdb
 *.iobj
+Bin/dbghelp.dll
