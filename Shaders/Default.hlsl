@@ -243,6 +243,41 @@ float3 getBumpedNormal(VS_OUTPUT input)
 }
 
 //-----------------------------------------------------------------------------
+// Diffuse irradiance from L=2 Spherical Harmonics (Ramamoorthi 2001).
+// vSHCoefs[9] are environment SH coefficients projected onto the L=2 basis
+// CPU-side (see DisplayDeviceD3D12::computeDiffuseSH).  This polynomial
+// form folds the cosine-convolution constants directly into the basis
+// evaluation so the result is already a cosine-weighted irradiance for
+// surface normal N — multiply by albedo / vMatAmbient to get the
+// directional ambient diffuse term.
+//
+// Replaces the legacy hemisphere ambient (lerp on world-Y normal) with a
+// proper directional fill: nebula colours influence shadow sides per
+// direction, sun-fill tints the side facing the sun, etc.
+//-----------------------------------------------------------------------------
+float3 evalDiffuseSH(float3 N)
+{
+    const float c1 = 0.429043f;
+    const float c2 = 0.511664f;
+    const float c3 = 0.743125f;
+    const float c4 = 0.886227f;
+    const float c5 = 0.247708f;
+
+    float3 r =  c1 * vSHCoefs[8].xyz * (N.x * N.x - N.y * N.y)
+             +  c3 * vSHCoefs[6].xyz * (N.z * N.z)
+             +  c4 * vSHCoefs[0].xyz
+             -  c5 * vSHCoefs[6].xyz
+             +  2.0f * c1 * (vSHCoefs[4].xyz * N.x * N.y
+                           + vSHCoefs[7].xyz * N.x * N.z
+                           + vSHCoefs[5].xyz * N.y * N.z)
+             +  2.0f * c2 * (vSHCoefs[3].xyz * N.x
+                           + vSHCoefs[1].xyz * N.y
+                           + vSHCoefs[2].xyz * N.z);
+
+    return max(r, 0.0f);    // SH can ring negative; clamp before output
+}
+
+//-----------------------------------------------------------------------------
 // Pixel Shader
 //-----------------------------------------------------------------------------
 
@@ -259,21 +294,23 @@ float4 ps_main(VS_OUTPUT input) : SV_TARGET
 
     float4 vPixel = applyDiffuseSpecular(fLightAmount, input);
 
-    // Hemisphere ambient
+    // Diffuse IBL ambient (Chunk 4) — replaces the legacy hemisphere term
+    // (which lerped UNIVERSE_AMBIENT on world-Y normal).  evalDiffuseSH gives
+    // a cosine-weighted irradiance from the procedural environment SH that
+    // varies per-direction, so shadow-side hulls pick up nebula tint and
+    // surfaces facing the sun get a soft warm fill on top of direct lighting.
     if (bEnableAmbient)
     {
-        float3 ambientColor = vGlobalAmbient.xyz;
-        float fUp = input.vNormal.y * 0.5f + 0.5f;
-        float3 hemiAmbient = lerp(ambientColor * 0.6f, ambientColor, fUp);
+        float3 irradiance = evalDiffuseSH(input.vNormal);
 
         if (bEnableDiffuse)
         {
             float4 vTexel = tDiffuse.Sample(sLinear, input.vUV);
-            vPixel.xyz += vTexel.xyz * vMatAmbient.xyz * hemiAmbient;
+            vPixel.xyz += vTexel.xyz * vMatAmbient.xyz * irradiance;
         }
         else
         {
-            vPixel.xyz += vMatAmbient.xyz * hemiAmbient;
+            vPixel.xyz += vMatAmbient.xyz * irradiance;
         }
     }
 

@@ -46,8 +46,13 @@ cbuffer CBGodRays : register(b0)
     float   fEclipseStrength;   // PS_Eclipse darken amount; 0=disabled, 1=occluders at sunUV go fully black
 
     float2  texelSize;          // unused
-    float   fSunDepth;          // sun's projected NDC z [0,1]; occluder iff depth < fSunDepth
-    float   pad;
+    float   fSunViewZ;          // sun's view-space Z (world units along camera-forward) — occluder test compares per-sample view-Z against this
+    float   fPadCBA;
+
+    float   fProjNear;          // projection near plane, world units
+    float   fProjFar;           // projection far plane, world units
+    float   fPadCBB;
+    float   fPadCBC;
 };
 
 //-----------------------------------------------------------------------------
@@ -89,6 +94,25 @@ float ign( float2 p )
 {
     return frac( 52.9829189f * frac( dot( p, float2(0.06711056f, 0.00583715f) ) ) );
 }
+
+//-----------------------------------------------------------------------------
+// Convert NDC depth [0,1] to view-space Z (camera-forward distance, world
+// units) for a standard DirectX perspective projection.  Comparing in
+// view-Z is robust at any camera-to-sun distance — NDC depth values
+// cluster within ~1e-7 of each other near the far plane and can't reliably
+// distinguish a far foreground planet from the sun, but their view-Z
+// values can differ by tens of thousands of world units.
+//-----------------------------------------------------------------------------
+float ndcDepthToViewZ( float depth )
+{
+    return (fProjNear * fProjFar) / (fProjFar - depth * (fProjFar - fProjNear));
+}
+
+// Tolerance (world units) below the sun's view-Z that still counts as
+// "sky" — protects the sun's own rendered pixels (which span sun_centre ±
+// sun_radius in view-Z) from being misclassified as foreground.  Any
+// pixel closer to the camera than (sunViewZ - tolerance) is an occluder.
+#define GODRAYS_SUN_TOLERANCE_WU  2000.0f
 
 //-----------------------------------------------------------------------------
 // PS_GodRays — 96-tap radial blur from this pixel toward the supplied sunUV.
@@ -143,22 +167,18 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
         float distToSun = length( uv - sunUV );
         float emission  = exp( -distToSun * EMISSION_RATE );
 
-        // Foreground-occluder reject: an occluder is anything *closer to
-        // the camera than the sun*, regardless of absolute depth value.
-        // fSunDepth is the sun's projected NDC z (computed on the CPU
-        // from the sun's world position).  step(fSunDepth - eps, depth)
-        // returns 1 for sky / sun-plane pixels, 0 for everything closer.
-        //
-        // A fixed threshold like `depth < 0.999` fails the moment a
-        // planet is far enough from the camera that its own depth rounds
-        // up near the far plane — the planet stops occluding even though
-        // it's clearly in front of the sun in world space.  Using the
-        // sun's actual projected depth sidesteps this entirely.
-        //
-        // Eps handles tiny precision slop between the CPU-computed sun
-        // depth and what the sun actually writes to the depth buffer.
+        // Foreground-occluder reject in WORLD UNITS.  Recover view-space
+        // Z from the depth buffer and compare against the sun's view-Z
+        // (with a tolerance that protects the sun's own rendered pixels
+        // — see GODRAYS_SUN_TOLERANCE_WU).  Comparing in view-Z rather
+        // than NDC depth is robust at any camera-to-sun distance: NDC
+        // depth values cluster within ~1e-7 of each other near the far
+        // plane and can't reliably distinguish a far foreground planet
+        // from the sun, but their view-Z values can differ by tens of
+        // thousands of world units even at large distances.
         float depth = tDepth.SampleLevel( sLinear, uv, 0 ).r;
-        float sky   = step( fSunDepth - 0.0002f, depth );
+        float viewZ = ndcDepthToViewZ( depth );
+    float sky   = step( fSunViewZ - GODRAYS_SUN_TOLERANCE_WU, viewZ );
 
         col += emission * sky;
     }
@@ -199,11 +219,12 @@ float4 PS_Eclipse(VS_PP_OUTPUT input) : SV_TARGET
     float dist = length( input.vUV - sunUV );
     float glow = exp( -dist * 3.5f );
 
-    // Occluder iff this pixel is closer than the sun.  Same comparison as
-    // the rays-pass sky reject so the two passes agree on what counts as
-    // an occluder.
+    // Occluder iff this pixel is closer than the sun.  Same world-space
+    // view-Z comparison as the rays-pass sky reject so the two passes
+    // agree on what counts as an occluder.
     float depth    = tDepth.SampleLevel( sLinear, input.vUV, 0 ).r;
-    float occluder = 1.0f - step( fSunDepth - 0.0002f, depth );
+    float viewZ    = ndcDepthToViewZ( depth );
+    float occluder = 1.0f - step( fSunViewZ - GODRAYS_SUN_TOLERANCE_WU, viewZ );
 
     // Darken factor in [1 - fEclipseStrength, 1].  At an occluder right on
     // sunUV, scene multiplied by (1 - fEclipseStrength).  At sky, or far
@@ -236,7 +257,8 @@ float4 PS_Composite(VS_PP_OUTPUT input) : SV_TARGET
     // pixels only.  Anything closer than the sun gets zero rays added,
     // matching the foreground-reject logic in the rays-pass kernel.
     float depth = tDepth.SampleLevel( sLinear, input.vUV, 0 ).r;
-    float sky   = step( fSunDepth - 0.0002f, depth );
+    float viewZ = ndcDepthToViewZ( depth );
+    float sky   = step( fSunViewZ - GODRAYS_SUN_TOLERANCE_WU, viewZ );
 
     return float4( rays * fExposure * sky, 1.0f );
 }

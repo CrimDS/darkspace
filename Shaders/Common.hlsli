@@ -31,6 +31,13 @@ cbuffer CBPerFrame : register(b0)
     float       fShadowDistance;
     float       fShadowDepthRange;  // far - near of shadow projection (world units)
     float4      vShadowFocus;       // xyz = world-space shadow focus position
+
+    // Chunk 4 — diffuse IBL via L=2 Spherical Harmonics (9 coefficients).
+    // [0]=L00, [1]=L1-1, [2]=L10, [3]=L11, [4]=L2-2, [5]=L2-1, [6]=L20,
+    // [7]=L21, [8]=L22.  CPU integrates a procedural environment (sky
+    // colour + sun fill) into these once per frame; shader evaluates
+    // diffuse irradiance via Ramamoorthi 2001's polynomial form below.
+    float4      vSHCoefs[9];
 };
 
 cbuffer CBPerObject : register(b1)
