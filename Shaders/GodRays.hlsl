@@ -219,8 +219,26 @@ float4 PS_Eclipse(VS_PP_OUTPUT input) : SV_TARGET
 
 float4 PS_Composite(VS_PP_OUTPUT input) : SV_TARGET
 {
-    float3 rays = tSource.Sample(sLinear, input.vUV).rgb;
-    return float4( rays * fExposure, 1.0f );
+    if ( fSunVisible < 0.5f )
+        return float4( 0, 0, 0, 1 );
+
+    float3 rays = tSource.Sample( sLinear, input.vUV ).rgb;
+
+    // Destination-depth gate.  PS_GodRays correctly rejects occluded
+    // SAMPLES during the march, but a pixel on a foreground occluder
+    // (planet, ship hull, station) STILL ends up with a non-zero rays
+    // RT value because the march from that pixel passed through clear
+    // sky before terminating at sunUV.  Adding that value to the
+    // occluder's scene pixel paints rays ON TOP of the foreground,
+    // making distant moons "shine" through nearer planets.
+    //
+    // Gate by destination depth: rays composite onto sky / sun-plane
+    // pixels only.  Anything closer than the sun gets zero rays added,
+    // matching the foreground-reject logic in the rays-pass kernel.
+    float depth = tDepth.SampleLevel( sLinear, input.vUV, 0 ).r;
+    float sky   = step( fSunDepth - 0.0002f, depth );
+
+    return float4( rays * fExposure * sky, 1.0f );
 }
 
 //-----------------------------------------------------------------------------
