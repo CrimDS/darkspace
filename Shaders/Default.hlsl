@@ -167,6 +167,54 @@ float calculateLightAmount(VS_OUTPUT input)
 }
 
 //-----------------------------------------------------------------------------
+// Celestial-body shadow test (Chunk 4.5).  Returns 1 if the ray from `origin`
+// in direction `toSun` does NOT hit any of the submitted occluder spheres
+// (i.e. the lit point can see the sun), 0 if any occluder is in the way.
+// Origin is offset slightly along the normal before testing so the surface
+// itself doesn't self-shadow.  Skips occluders the origin is already inside
+// (the origin's own planet shouldn't shadow it).
+//
+// Defined ABOVE applyDiffuseSpecular because HLSL requires definition-
+// before-use — calling forward into a later-defined function is a compile
+// error in FXC and most DXC configurations, even when the call site is
+// inside an `else if` that's runtime-conditional.
+//-----------------------------------------------------------------------------
+float celestialSunVisibility(float3 worldPos, float3 toSun, float3 normal)
+{
+    // Push origin off the surface to avoid self-intersection from precision
+    // slop on the sphere we're sitting on.
+    float3 origin = worldPos + normal * 1.0f;
+
+    [unroll]
+    for (int i = 0; i < 32; ++i)
+    {
+        if (i >= nNumOccluders)
+            break;
+
+        float4 occ = vOccluders[i];     // xyz = world centre, w = radius
+        float3 oc  = occ.xyz - origin;
+        float  dCenterSq = dot(oc, oc);
+        float  rSq = occ.w * occ.w;
+
+        // Skip: origin is INSIDE this occluder (e.g. surface point on its own
+        // planet).  Shouldn't shadow itself.
+        if (dCenterSq < rSq)
+            continue;
+
+        // Closest-approach distance from ray to sphere centre.
+        float t = dot(oc, toSun);
+        if (t <= 0.0f)
+            continue;       // sphere is behind the origin along the sun ray
+
+        // Squared perpendicular distance from sphere centre to the ray.
+        float perpSq = dCenterSq - t * t;
+        if (perpSq < rSq)
+            return 0.0f;    // ray hits sphere: shadowed
+    }
+    return 1.0f;
+}
+
+//-----------------------------------------------------------------------------
 // Phong lighting with energy-conserving Blinn specular + Fresnel rim
 //-----------------------------------------------------------------------------
 
@@ -181,6 +229,22 @@ float4 applyDiffuseSpecular(float fLightAmount, VS_OUTPUT input)
         lightDir = normalize(vLightDelta);
         float fLightDistance = length(vLightDelta);
         fLightAmount *= 1.0f / (vAttenuation.x + (vAttenuation.y * fLightDistance));
+    }
+
+    // Chunk 4.5 — celestial-body shadow casting.  Ray-test from the lit point
+    // toward the light against the submitted occluder spheres.  If anything's
+    // in the way, this point is in 3D shadow and gets no direct light (ambient
+    // / IBL still fills it).
+    //
+    // Applies to BOTH directional AND point lights because in DarkSpace the
+    // sun is typically authored as a POINT NodeLight in the star's .prt scene
+    // tree, not a global directional light.  The test direction is "toward
+    // the light source" — for point lights that's -lightDir (we already
+    // computed lightDir as surface→light), for directional that's also
+    // -lightDir (lightDir = vLightDirection points light→surface).
+    if (nNumOccluders > 0 && nLightType != LIGHT_SPOT)
+    {
+        fLightAmount *= celestialSunVisibility(input.vWorldPos.xyz, -lightDir, input.vNormal);
     }
 
     // Compute NdotL once, derive half-lambert from it

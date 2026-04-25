@@ -62,6 +62,7 @@ public:
 	// Accessors
 	GameContext *			gameContext() const;
 	float					signature() const;				// this objects current signature
+	float					signatureRaw() const;			// non-asserting variant for for-render snapshot-miss fall-through (see NounShip::visibilityRaw)
 
 	bool					inOrbit() const;				// are we currently in orbit
 	Noun *					orbiting() const;				// object we are orbiting
@@ -139,6 +140,11 @@ inline GameContext * NounGame::gameContext() const
 inline float NounGame::signature() const
 {
 	SNAPSHOT_ASSERT_COVERED( "NounGame::signature()" );
+	return m_LastSignature;
+}
+
+inline float NounGame::signatureRaw() const
+{
 	return m_LastSignature;
 }
 

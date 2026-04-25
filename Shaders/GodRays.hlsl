@@ -46,14 +46,42 @@ cbuffer CBGodRays : register(b0)
     float   fEclipseStrength;   // PS_Eclipse darken amount; 0=disabled, 1=occluders at sunUV go fully black
 
     float2  texelSize;          // unused
-    float   fSunViewZ;          // sun's view-space Z (world units along camera-forward) — occluder test compares per-sample view-Z against this
-    float   fPadCBA;
-
     float   fProjNear;          // projection near plane, world units
     float   fProjFar;           // projection far plane, world units
-    float   fPadCBB;
-    float   fPadCBC;
+
+    // Sun's view-space position (xyz, world units along camera-forward).
+    // .z used as the sky/foreground threshold; .xy needed for the
+    // ray-sphere occluder test in PS_Composite.
+    float3  vSunViewPos;
+    float   fPadA;
+
+    // Projection matrix _11 / _22 diagonals so the shader can reconstruct
+    // view-space X/Y from screen UV + view-Z without an inverse-proj
+    // matrix.
+    float   fProjM11;
+    float   fProjM22;
+    float   fPadB;
+    float   fPadC;
+
+    // Chunk 4.5 — celestial occluders packed as TANGENT-PLANE silhouette
+    // discs.  Tangent-plane is the z=1 image plane in view space; a sphere
+    // at view-space (X,Y,Z) with radius R projects to a circle at
+    // (X/Z, Y/Z) with radius R/Z on this plane.
+    //   xy = disc centre (tangent-plane coords)
+    //   z  = disc radius (tangent-plane units)
+    //   w  = original view-space Z (gate: <=0 means skip)
+    // PS_Composite does a 2D ray-circle test against these along the line
+    // from input.vUV → sunUV (both converted via uvToTangent), so any sky
+    // pixel whose sightline to the sun crosses a planet's silhouette
+    // gets its rays killed.
+    float4  vOccluders[32];
+
+    int     nNumOccluders;
+    int3    fPadOcc;
 };
+
+// Backwards-compat: existing march code still reads fSunViewZ — alias it.
+#define fSunViewZ vSunViewPos.z
 
 //-----------------------------------------------------------------------------
 // Textures and samplers
@@ -115,11 +143,38 @@ float ndcDepthToViewZ( float depth )
 #define GODRAYS_SUN_TOLERANCE_WU  2000.0f
 
 //-----------------------------------------------------------------------------
+// Convert pixel UV to tangent-plane (z=1) coordinates.  In tangent-plane
+// space a 3D sphere projects to a true circle, so the silhouette test
+// against vOccluders (also packed in tangent-plane coords) is a clean 2D
+// ray-circle intersection.  D3D y-flip applied so +Y is up.
+//-----------------------------------------------------------------------------
+float2 uvToTangent(float2 uv)
+{
+    float ndcX = uv.x * 2.0f - 1.0f;
+    float ndcY = -(uv.y * 2.0f - 1.0f);
+    return float2(ndcX / fProjM11, ndcY / fProjM22);
+}
+
+//-----------------------------------------------------------------------------
 // PS_GodRays — 96-tap radial blur from this pixel toward the supplied sunUV.
 //-----------------------------------------------------------------------------
 
 #define GODRAYS_SAMPLES 96
 #define JITTER_AMOUNT   0.5f
+
+// bShadowed silhouette dilation factor (multiplier on tangent-radius).
+// A planet whose centre is in another's 3D sun-shadow (bShadowed flag set
+// by `DisplayDevice::finalizeOccluders`, transmitted as the SIGN of
+// occ.w) has no sunlight scattering anywhere near it in 3D — but the
+// depth-reject only catches march samples that exactly hit its
+// silhouette in screen space.  Samples just outside the silhouette
+// contribute full bright rays, producing a visible "leak" around the
+// rim.  Dilating the silhouette for the depth-reject (only — actual
+// rendering of the planet is unaffected) makes the natural radial
+// march correctly suppress those samples and produces a wider V-cone
+// shadow extending from the body away from the sun in screen space.
+// 2.0 = exclusion zone is 1× silhouette radius wide.
+#define GODRAYS_BSHADOWED_DILATE  2.0f
 
 float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
 {
@@ -145,6 +200,19 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
     // reach across ~2/3 of the screen before dropping under perceptual
     // threshold against the scene.
     const float EMISSION_RATE = 3.5f;
+
+    // Early-skip flag for bShadowed dilation: scan once, skip per-sample
+    // inner loop entirely when nothing is bShadowed (the common case).
+    bool bAnyShadowed = false;
+    [loop]
+    for ( int k = 0; k < nNumOccluders; ++k )
+    {
+        if ( vOccluders[k].w < 0.0f )
+        {
+            bAnyShadowed = true;
+            break;
+        }
+    }
 
     [unroll]
     for ( int i = 0; i < GODRAYS_SAMPLES; ++i )
@@ -178,7 +246,29 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
         // thousands of world units even at large distances.
         float depth = tDepth.SampleLevel( sLinear, uv, 0 ).r;
         float viewZ = ndcDepthToViewZ( depth );
-    float sky   = step( fSunViewZ - GODRAYS_SUN_TOLERANCE_WU, viewZ );
+        float sky   = step( fSunViewZ - GODRAYS_SUN_TOLERANCE_WU, viewZ );
+
+        // bShadowed silhouette dilation — fade out samples that fall
+        // near a bShadowed body's screen-space silhouette.  See define
+        // comment above PS_GodRays for the rationale.  Skipped entirely
+        // when no occluder is bShadowed.
+        if ( bAnyShadowed && sky > 0.0f )
+        {
+            float2 sampleT = uvToTangent( uv );
+            [loop]
+            for ( int j = 0; j < nNumOccluders; ++j )
+            {
+                float4 occ = vOccluders[j];
+                if ( occ.w >= 0.0f ) continue;          // sentinel or not bShadowed
+                float dT       = length( sampleT - occ.xy );
+                float dilatedR = occ.z * GODRAYS_BSHADOWED_DILATE;
+                if ( dT < dilatedR )
+                {
+                    // smoothstep: 0 at silhouette → 1 at dilated edge.
+                    sky *= smoothstep( occ.z, dilatedR, dT );
+                }
+            }
+        }
 
         col += emission * sky;
     }

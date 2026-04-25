@@ -242,6 +242,10 @@ public:
 	float			sensor() const;								// get the ship sensor ability
 	float			view() const;								// get the ships view ability
 	float			visibility() const;							// how visible is this ship
+	// signatureRaw() inherited from NounGame (defined inline in NounGame.h)
+	float			sensorRaw() const;							// non-asserting variant for for-render snapshot-miss fall-through
+	float			viewRaw() const;							// non-asserting variant for for-render snapshot-miss fall-through
+	float			visibilityRaw() const;						// same as visibility() but without SNAPSHOT_ASSERT_COVERED — for use by for-render helpers' snapshot-miss fallback path (the fall-through IS the intended snapshot-miss handling, not an unmigrated read)
 	int				maxDamage() const;							// amount of damage this hull can take
 	int				maxEnergy() const;							// get the maximum energy
 	float			maxVelocity() const;						// get the maximum velocity
@@ -779,15 +783,30 @@ inline float NounShip::sensor() const
 	return m_Sensor;
 }
 
+inline float NounShip::sensorRaw() const
+{
+	return m_Sensor;
+}
+
 inline float NounShip::view() const
 {
 	SNAPSHOT_ASSERT_COVERED( "NounShip::view()" );
 	return m_View;
 }
 
+inline float NounShip::viewRaw() const
+{
+	return m_View;
+}
+
 inline float NounShip::visibility() const
 {
 	SNAPSHOT_ASSERT_COVERED( "NounShip::visibility()" );
+	return m_Visibility;
+}
+
+inline float NounShip::visibilityRaw() const
+{
 	return m_Visibility;
 }
 
@@ -1167,8 +1186,10 @@ inline float shipSignatureForRender( const NounShip * pShip )
 		const int idx = s.findIndex( pShip->key() );
 		if ( idx >= 0 )
 			return s.shipSignature( idx );
-		if ( assertSnapshotCoverageEnabled() )
-			return 0.0f;
+		// Fall through via raw — snapshot miss safe-default 0 broke the
+		// stealth-detection HUD chain (sig × sensor → 0 → fDetectRange 0 →
+		// "Stealth 100%" even when uncloaked).  See visibilityRaw comment.
+		return pShip->signatureRaw();
 	}
 	return pShip->signature();
 }
@@ -1209,8 +1230,8 @@ inline float shipViewForRender( const NounShip * pShip )
 		const int idx = s.findIndex( pShip->key() );
 		if ( idx >= 0 )
 			return s.shipView( idx );
-		if ( assertSnapshotCoverageEnabled() )
-			return 0.0f;
+		// Fall through via raw — see signatureRaw / visibilityRaw comments.
+		return pShip->viewRaw();
 	}
 	return pShip->view();
 }
@@ -1223,8 +1244,13 @@ inline float shipVisibilityForRender( const NounShip * pShip )
 		const int idx = s.findIndex( pShip->key() );
 		if ( idx >= 0 )
 			return s.shipVisibility( idx );
-		if ( assertSnapshotCoverageEnabled() )
-			return 0.0f;
+		// Fall through to the live value via the non-asserting raw
+		// accessor.  Either safe-default (0 = invisible, 1 = visible)
+		// is wrong half the time depending on cloak state, and the
+		// audit assertion in visibility() doesn't apply here — this
+		// fall-through IS the intended snapshot-miss handling, not an
+		// unmigrated render-side read.
+		return pShip->visibilityRaw();
 	}
 	return pShip->visibility();
 }
@@ -1237,8 +1263,8 @@ inline float shipSensorForRender( const NounShip * pShip )
 		const int idx = s.findIndex( pShip->key() );
 		if ( idx >= 0 )
 			return s.shipSensor( idx );
-		if ( assertSnapshotCoverageEnabled() )
-			return 0.0f;
+		// Fall through via raw — see signatureRaw / visibilityRaw comments.
+		return pShip->sensorRaw();
 	}
 	return pShip->sensor();
 }

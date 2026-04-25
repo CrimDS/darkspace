@@ -38,6 +38,13 @@ cbuffer CBPerFrame : register(b0)
     // colour + sun fill) into these once per frame; shader evaluates
     // diffuse irradiance via Ramamoorthi 2001's polynomial form below.
     float4      vSHCoefs[9];
+
+    // Chunk 4.5 — celestial occluders for sun shadow-casting.  xyz =
+    // world position, w = radius.  nNumOccluders ∈ [0,32].  See
+    // raySphereOcclude() helper in Default.hlsl.
+    float4      vOccluders[32];
+    int         nNumOccluders;
+    int3        pad_occ;
 };
 
 cbuffer CBPerObject : register(b1)

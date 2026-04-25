@@ -197,11 +197,26 @@ bool NounPlanet::read( const InStream & input )
 
 //---------------------------------------------------------------------------------------------------
 
-void NounPlanet::render( RenderContext &context, 
-							const Matrix33 & frame, 
+void NounPlanet::render( RenderContext &context,
+							const Matrix33 & frame,
 							const Vector3 & position )
 {
 	NounBody::render( context, frame, position );
+
+	// Submit as a celestial occluder so the directional sun shadow-tests
+	// against this planet (Default.hlsl) and screen-space godrays don't
+	// paint into its 3D shadow cone (GodRays.hlsl PS_Composite).  Position
+	// is world-space (matches NounStar::render's submitSunCandidate);
+	// distance for priority is to the camera.
+	DisplayDevice * pDisplay = context.display();
+	if ( pDisplay )
+	{
+		const float fDist = (position - context.position()).magnitude();
+		// name() returns const char* into the noun's m_Name CharString —
+		// pointer stable for the noun's lifetime, safe to borrow into the
+		// occluder list (which is rebuilt each frame anyway).
+		pDisplay->submitOccluder( position, radius(), fDist, name() );
+	}
 }
 
 //----------------------------------------------------------------------------
