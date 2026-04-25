@@ -1,14 +1,23 @@
 //-----------------------------------------------------------------------------
 // File: FXAA.hlsl
-// Desc: Fast Approximate Anti-Aliasing (FXAA 3.11 quality preset)
+// Desc: Fast Approximate Anti-Aliasing (FXAA 3.11 quality preset) + ACES
+//       filmic tonemap on output.
 //       Fullscreen post-process pass — samples the scene render target and
-//       outputs anti-aliased pixels to the back buffer.
+//       outputs anti-aliased, tonemapped pixels to the back buffer.
+//
+//       Tonemap: Narkowicz 2015 ACES filmic approximation.  Applied at the
+//       two exit points (contrast-low early-out + final resolved sample)
+//       so every path through the shader feeds the backbuffer tonemapped.
+//       FXAA edge detection runs BEFORE tonemap (linear domain) — the
+//       threshold is relative to local contrast so the choice of domain is
+//       cosmetic; this keeps the branch free of an extra tonemap call.
 // (c)2024 Palestar
 //-----------------------------------------------------------------------------
 
-// Scene texture and sampler
-Texture2D    tScene   : register(t0);
-SamplerState sLinear  : register(s0);
+// Scene texture, exposure texture, and sampler
+Texture2D    tScene    : register(t0);
+Texture2D    tExposure : register(t1);  // 1x1 R32F — auto-exposure multiplier, pre-tonemap scale. 1.0 = no adjust.
+SamplerState sLinear   : register(s0);
 
 cbuffer FXAA_CB : register(b0)
 {
@@ -47,6 +56,34 @@ float FxaaLuma(float3 rgb)
     return rgb.y * (0.587f / 0.299f) + rgb.x;
 }
 
+//-----------------------------------------------------------------------------
+// ACES filmic tonemap — Narkowicz 2015 five-coefficient approximation.
+// Fits the full ACES RRT+ODT curve to <1% error on [0,1] and naturally
+// compresses values above 1.0 should the scene RT ever carry HDR.  S-curve
+// lifts midtones, rolls highlights smoothly into white, slightly darkens
+// shadows.  saturate() clamps to [0,1] for the LDR backbuffer.
+//-----------------------------------------------------------------------------
+float3 ACESFilmic(float3 x)
+{
+    const float a = 2.51f;
+    const float b = 0.03f;
+    const float c = 2.43f;
+    const float d = 0.59f;
+    const float e = 0.14f;
+    return saturate( (x * (a * x + b)) / (x * (c * x + d) + e) );
+}
+
+//-----------------------------------------------------------------------------
+// Sample current exposure multiplier from the 1x1 R32F texture at t1.
+// Defensive fallback — if no exposure texture is bound (sampled value <= 0),
+// return 1.0 so the pipeline still produces correct output.
+//-----------------------------------------------------------------------------
+float SampleExposure()
+{
+    float e = tExposure.SampleLevel( sLinear, float2(0.5f, 0.5f), 0 ).r;
+    return (e > 1e-4f) ? e : 1.0f;
+}
+
 
 //-----------------------------------------------------------------------------
 // FXAA 3.11 — Quality preset
@@ -78,7 +115,7 @@ float4 ps_main(VS_OUT input) : SV_TARGET
     // Skip FXAA if contrast is below threshold
     if (range < max(fEdgeThresholdMin, rangeMax * fEdgeThreshold))
     {
-        return float4(rgbM, 1.0f);
+        return float4(ACESFilmic(rgbM * SampleExposure()), 1.0f);
     }
 
     // Sample diagonal neighbors
@@ -197,5 +234,5 @@ float4 ps_main(VS_OUT input) : SV_TARGET
 
     float3 rgbF = tScene.Sample(sLinear, finalPos).rgb;
 
-    return float4(rgbF, 1.0f);
+    return float4(ACESFilmic(rgbF * SampleExposure()), 1.0f);
 }

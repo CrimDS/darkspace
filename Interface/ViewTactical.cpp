@@ -1127,7 +1127,12 @@ void ViewTactical::onRender( RenderContext & context, const RectInt & w )
 	pDisplay->setAmbient( UNIVERSE_AMBIENT );
 
 	// render the universe, this will call beginScene() on our RenderContext object..
+	// sm_bGameView gates view-specific post effects (god rays) so they only
+	// appear in the main tactical view, not in planet / navigation / observer
+	// / engineering sub-views that also call WorldContext::render.
+	WorldContext::sm_bGameView = true;
 	pContext->render( context, Matrix33::IDENTITY, Vector3::ZERO );
+	WorldContext::sm_bGameView = false;
 
 	// start the new scene for the HUD items
 	context.beginScene();
