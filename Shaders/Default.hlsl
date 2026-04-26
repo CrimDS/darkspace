@@ -56,7 +56,11 @@ VS_OUTPUT vs_main(VS_INPUT v)
 //   Cascade 2: bottom-left  Cascade 3: bottom-right
 //-----------------------------------------------------------------------------
 
-// 16-tap Poisson disk for smooth soft shadows
+// 16-tap Poisson disk for smooth soft shadows.  Order is significant —
+// the first 4 / 8 / 16 entries each form a roughly-uniform sub-disk so
+// the shadow PCF loop can scale tap count via SHADOW_PCF_TAPS_MAX without
+// clustering the samples into one region of the disk.
+#define SHADOW_PCF_TAPS_MAX 16
 static const float2 poissonDisk[16] = {
     float2(-0.9420f, -0.3990f), float2( 0.9456f, -0.7685f),
     float2(-0.0942f, -0.9294f), float2( 0.3448f,  0.2935f),
@@ -107,12 +111,18 @@ float sampleShadowCascade(int cascade, float3 worldPos, float2 screenPos)
     float sa = sin(angle);
     float ca = cos(angle);
 
-    // Poisson disk PCF — 16 taps with per-pixel rotation
+    // Poisson disk PCF — N taps with per-pixel rotation.  N comes from
+    // CB.nShadowPCFTaps (set per-frame from DisplayDevice::sm_nShaderDetail).
+    // SHADOW_PCF_TAPS_MAX = 16 = the size of poissonDisk; LOW takes the
+    // first 4 entries, MEDIUM the first 8, HIGH/EXTREME all 16.  The
+    // poisson set is pre-arranged so the first N samples form a reasonable
+    // sub-disk (no clustering); see poissonDisk definition.
     float fShadow = 0.0f;
     float filterRadius = 2.5f;     // in texels
+    int nTaps = clamp(nShadowPCFTaps, 1, SHADOW_PCF_TAPS_MAX);
 
-    [unroll]
-    for (int i = 0; i < 16; i++)
+    [loop]
+    for (int i = 0; i < nTaps && i < SHADOW_PCF_TAPS_MAX; i++)
     {
         // Rotate the Poisson sample
         float2 offset = float2(
@@ -134,7 +144,7 @@ float sampleShadowCascade(int cascade, float3 worldPos, float2 screenPos)
         }
     }
 
-    return saturate(1.0f - fShadow * 0.0625f);  // 1/16
+    return saturate(1.0f - fShadow / (float)nTaps);
 }
 
 float calculateLightAmount(VS_OUTPUT input)

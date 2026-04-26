@@ -582,15 +582,27 @@ int CClientApp::StartGame()
 
 	// set the shadow detail...
 	CharString shadowDetail = settings.get( "shadowDetail", "HIGH" );
-	
+
 	if ( shadowDetail == "LOW" )
 		RenderContext::sm_nShadowMapSize = 512;
 	else if ( shadowDetail == "MEDIUM" )
 		RenderContext::sm_nShadowMapSize = 1024;
 	else if ( shadowDetail == "HIGH" )
-		RenderContext::sm_nShadowMapSize = 2048;		
+		RenderContext::sm_nShadowMapSize = 2048;
 	else
-		RenderContext::sm_nShadowMapSize = 4096;		
+		RenderContext::sm_nShadowMapSize = 4096;
+
+	// set the shader detail (controls per-shader quality knobs — currently
+	// god-rays march sample count, future shaders can read the same flag)
+	CharString shaderDetail = settings.get( "shaderDetail", "HIGH" );
+	if ( shaderDetail == "LOW" )
+		DisplayDevice::sm_nShaderDetail = DisplayDevice::SHADER_DETAIL_LOW;
+	else if ( shaderDetail == "MEDIUM" )
+		DisplayDevice::sm_nShaderDetail = DisplayDevice::SHADER_DETAIL_MEDIUM;
+	else if ( shaderDetail == "HIGH" )
+		DisplayDevice::sm_nShaderDetail = DisplayDevice::SHADER_DETAIL_HIGH;
+	else
+		DisplayDevice::sm_nShaderDetail = DisplayDevice::SHADER_DETAIL_EXTREME;
 
 	// set the graphics detail...
 	NodeBoolean::s_DetailLevel = (NodeBoolean::DetailLevel)settings.get( "graphicsDetail", 1 );		// default to medium

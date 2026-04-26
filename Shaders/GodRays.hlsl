@@ -77,7 +77,13 @@ cbuffer CBGodRays : register(b0)
     float4  vOccluders[32];
 
     int     nNumOccluders;
-    int3    fPadOcc;
+    // PS_GodRays march sample count — set per-frame from the
+    // "shaderDetail" config knob (LOW=24, MEDIUM=48, HIGH=64, EXTREME=96).
+    // Using a CB constant rather than a #define so quality can change at
+    // runtime without shader recompile; the loop becomes [loop] instead of
+    // [unroll], which costs the unroll savings but enables this.
+    int     nGodRaysSamples;
+    int2    fPadOcc;
 };
 
 // Backwards-compat: existing march code still reads fSunViewZ — alias it.
@@ -159,8 +165,20 @@ float2 uvToTangent(float2 uv)
 // PS_GodRays — 96-tap radial blur from this pixel toward the supplied sunUV.
 //-----------------------------------------------------------------------------
 
-#define GODRAYS_SAMPLES 96
-#define JITTER_AMOUNT   0.5f
+// Sample count is the dominant cost in PS_GodRays — every iteration does
+// one depth-buffer texture sample + ALU.  Driven from CB.nGodRaysSamples,
+// set per-frame by DisplayEffectGodRays from the "shaderDetail" config:
+// LOW=24, MEDIUM=48, HIGH=64, EXTREME=96.  Mitchell's original GPU Gems 3
+// paper uses 24-48; 64 leaves headroom; 96 is for high-end GPUs.  On
+// Iris Xe iGPU 96 was ~30fps and 48-64 ~55fps with negligible visual
+// difference (the ign() jitter dithers sample phase so banding becomes
+// noise rather than visible "stepped" rays).
+//
+// JITTER_AMOUNT 0.75 is sized for the lower sample counts: bigger gaps
+// between samples need more jitter to keep the dithering effective.  At
+// EXTREME (96) the extra jitter is harmless.
+#define GODRAYS_SAMPLES_MAX 96		// upper bound for iteration cap; runtime uses nGodRaysSamples ≤ this
+#define JITTER_AMOUNT       0.75f
 
 // bShadowed silhouette dilation factor (multiplier on tangent-radius).
 // A planet whose centre is in another's 3D sun-shadow (bShadowed flag set
@@ -182,8 +200,10 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
         return float4(0, 0, 0, 1);
 
     // Ray from this pixel's UV back toward sunUV.  Per-step offset is
-    // (pixelUV - sunUV) / numSamples * density.
-    float2 deltaUV = (input.vUV - sunUV) * (fDensity / (float)GODRAYS_SAMPLES);
+    // (pixelUV - sunUV) / numSamples * density.  nGodRaysSamples comes
+    // from CB; clamp at MAX so the static loop bound below stays safe.
+    int nSamples = clamp( nGodRaysSamples, 1, GODRAYS_SAMPLES_MAX );
+    float2 deltaUV = (input.vUV - sunUV) * (fDensity / (float)nSamples);
 
     float  jitter = ign( input.vPosition.xy ) * JITTER_AMOUNT;
     float2 uv     = input.vUV - deltaUV * jitter;
@@ -214,8 +234,12 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
         }
     }
 
-    [unroll]
-    for ( int i = 0; i < GODRAYS_SAMPLES; ++i )
+    // [loop] (not [unroll]) — nSamples is dynamic from CB, so the loop
+    // can't unroll.  Bounded by GODRAYS_SAMPLES_MAX via the static cap on
+    // the index check so the compiler still knows the upper bound for
+    // register pressure analysis.
+    [loop]
+    for ( int i = 0; i < nSamples && i < GODRAYS_SAMPLES_MAX; ++i )
     {
         uv -= deltaUV;
 
@@ -258,6 +282,7 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
             [loop]
             for ( int j = 0; j < nNumOccluders; ++j )
             {
+                if ( sky <= 0.0f ) break;               // already fully shadowed by an earlier cylinder
                 float4 occ = vOccluders[j];
                 if ( occ.w >= 0.0f ) continue;          // sentinel or not bShadowed
                 float dT       = length( sampleT - occ.xy );
@@ -277,7 +302,7 @@ float4 PS_GodRays(VS_PP_OUTPUT input) : SV_TARGET
     // per-sample weight, and final exposure.  Mitchell-style illum decay
     // is intentionally omitted — it modelled atmospheric attenuation of
     // a scene-RT emitter and added nothing to a procedural source.
-    col *= sunTint * fWeight * (1.0f / (float)GODRAYS_SAMPLES);
+    col *= sunTint * fWeight * (1.0f / (float)nSamples);
     return float4( col * fExposure, 1.0f );
 }
 

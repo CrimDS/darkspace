@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Centralized DLL deployment for the DarkSpace projects.
+
+  Background.  Both DarkSpaceClient and DarkSpaceServerMFC need the same
+  set of Medusa-built DLLs (Medusa.dll, Network.dll, World.dll, GUI3D.dll,
+  ijl15.dll, …) present in their $(OutDir) so the .exe can find them.
+  Historically each project had ~20 hand-rolled <CustomBuild> entries that
+  ran `copy %(FullPath) $(OutDir)` per DLL per configuration.  Since both
+  projects targeted the same physical OutDir (D:\palestar\darkspace\Bin\)
+  and ran in parallel under MSBuild's per-project parallelism, they raced
+  on every shared file — `copy` opens the destination for exclusive
+  write, so one project's copy succeeded while the other got
+  "process cannot access the file because it is being used by another
+  process" and the build failed intermittently.
+
+  This file replaces all of that with a single MSBuild <Copy> step gated
+  by an opt-in property the consuming project sets:
+
+      <DeployDarkSpaceClient>true</DeployDarkSpaceClient>   (Client + common)
+      <DeployDarkSpaceServer>true</DeployDarkSpaceServer>   (Server + common)
+
+  The <Copy> task has Retries / RetryDelayMilliseconds built in, so even
+  if both projects' DeployDarkSpaceBins targets fire concurrently the
+  copy retries on share-violation rather than failing the build.
+  SkipUnchangedFiles="true" makes incremental builds essentially free
+  for unchanged DLLs.
+
+  Adding a new shared DLL = one ItemGroup entry below, applies to every
+  project that opts in.  No more parallel .vcxproj edits.
+-->
+<Project>
+
+  <!-- ============================================================ -->
+  <!-- Source-of-truth deploy lists.  All paths are relative to the  -->
+  <!-- consuming project, so '..\..\Medusa\Bin\X.dll' resolves to    -->
+  <!-- D:\palestar\Medusa\Bin\X.dll for any darkspace\<name>\ project -->
+  <!-- ============================================================ -->
+
+  <!-- Common: needed by both client AND server.  Configuration-gated
+       so Debug projects pick up the *D.dll variants and Release picks
+       the un-suffixed ones. -->
+  <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GCQ.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GUI3D.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\ijl15.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Medusa.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Network.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Render3D.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\SystemWin.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\World.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GCQD.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GUI3DD.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\ijl15.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\MedusaD.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\NetworkD.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Render3DD.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\SystemWinD.dll" />
+    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\WorldD.dll" />
+  </ItemGroup>
+
+  <!-- Client-only: renderer + audio backends.  Server is headless. -->
+  <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioDS.dll" />
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D.dll" />
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D12.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioDSD.dll" />
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3DD.dll" />
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D12D.dll" />
+  </ItemGroup>
+
+  <!-- Server-only: SelfUpdate (auto-patcher hook). -->
+  <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
+    <_DarkSpaceServerDeploy Include="..\..\Medusa\Bin\SelfUpdate.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
+    <_DarkSpaceServerDeploy Include="..\..\Medusa\Bin\SelfUpdateD.dll" />
+  </ItemGroup>
+
+  <!-- ============================================================ -->
+  <!-- Deploy target.  Runs after Build for any project that set     -->
+  <!-- DeployDarkSpaceClient or DeployDarkSpaceServer.  <Copy> with  -->
+  <!-- Retries handles the parallel-build race that the old shell   -->
+  <!-- `copy` command couldn't.                                       -->
+  <!-- ============================================================ -->
+  <Target Name="DeployDarkSpaceBins"
+          AfterTargets="Build"
+          Condition="'$(DeployDarkSpaceClient)'=='true' Or '$(DeployDarkSpaceServer)'=='true'">
+
+    <ItemGroup>
+      <_DarkSpaceDeployFiles Include="@(_DarkSpaceCommonDeploy)" />
+      <_DarkSpaceDeployFiles Include="@(_DarkSpaceClientDeploy)"
+                             Condition="'$(DeployDarkSpaceClient)'=='true'" />
+      <_DarkSpaceDeployFiles Include="@(_DarkSpaceServerDeploy)"
+                             Condition="'$(DeployDarkSpaceServer)'=='true'" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_DarkSpaceDeployFiles)"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true"
+          Retries="5"
+          RetryDelayMilliseconds="200"
+          OverwriteReadOnlyFiles="true" />
+  </Target>
+
+</Project>

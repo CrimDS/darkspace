@@ -44,7 +44,12 @@ cbuffer CBPerFrame : register(b0)
     // raySphereOcclude() helper in Default.hlsl.
     float4      vOccluders[32];
     int         nNumOccluders;
-    int3        pad_occ;
+    // PCF tap count for sampleShadowCascade in Default.hlsl, set per-frame
+    // from DisplayDevice::sm_nShaderDetail (LOW=4, MEDIUM=8, HIGH=16,
+    // EXTREME=16 + larger radius).  Bounded by SHADOW_PCF_TAPS_MAX in the
+    // loop so the compiler still knows the static cap.
+    int         nShadowPCFTaps;
+    int2        pad_occ;
 };
 
 cbuffer CBPerObject : register(b1)

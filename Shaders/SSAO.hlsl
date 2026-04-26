@@ -34,6 +34,11 @@ cbuffer CBSSAO : register(b0)
     float       fIntensity;     // AO intensity multiplier (post-integral power)
     float       fScale;         // used by apply pass
     float2      padSSAO;
+    // GTAO knobs driven by DisplayDevice::sm_nShaderDetail.  See SSAO.cpp's
+    // per-frame CB write for the LOW/MEDIUM/HIGH/EXTREME mapping.
+    int         nGTAOSlices;    // ≥ 1 ; default 2 (HIGH)
+    int         nGTAOSteps;     // ≥ 1 ; default 4 (HIGH)
+    int2        padSSAO2;
 };
 
 //-----------------------------------------------------------------------------
@@ -111,10 +116,13 @@ float integrateArc( float h1, float h2, float n )
 //   noisy depth-derivative normals).
 //-----------------------------------------------------------------------------
 
-#define GTAO_SLICES   2
-#define GTAO_STEPS    4
-#define PI            3.14159265f
-#define HALF_PI       1.57079633f
+// Static upper bounds for the loops below — runtime counts come from CB
+// (nGTAOSlices, nGTAOSteps) so the compiler still knows the cap for
+// register pressure analysis.
+#define GTAO_SLICES_MAX  4
+#define GTAO_STEPS_MAX   8
+#define PI               3.14159265f
+#define HALF_PI          1.57079633f
 
 float4 PS_SSAO(VS_PP_OUTPUT input) : SV_TARGET
 {
@@ -220,11 +228,14 @@ float4 PS_SSAO(VS_PP_OUTPUT input) : SV_TARGET
 
     float aoAccum = 0.0f;
 
-    [unroll]
-    for ( int s = 0; s < GTAO_SLICES; ++s )
+    int nSlices = clamp( nGTAOSlices, 1, GTAO_SLICES_MAX );
+    int nSteps  = clamp( nGTAOSteps,  1, GTAO_STEPS_MAX  );
+
+    [loop]
+    for ( int s = 0; s < nSlices && s < GTAO_SLICES_MAX; ++s )
     {
         // Rotate the slice direction
-        float angle = sliceRot + s * (PI / (float)GTAO_SLICES);
+        float angle = sliceRot + s * (PI / (float)nSlices);
         float2 dir = float2( cos(angle), sin(angle) );
 
         // Build the 3D slice plane: it contains viewDir and the screen-space
@@ -249,10 +260,10 @@ float4 PS_SSAO(VS_PP_OUTPUT input) : SV_TARGET
         float cosH1 = -1.0f;
         float cosH2 = -1.0f;
 
-        [unroll]
-        for ( int i = 0; i < GTAO_STEPS; ++i )
+        [loop]
+        for ( int i = 0; i < nSteps && i < GTAO_STEPS_MAX; ++i )
         {
-            float stepFrac = ((float)i + noise) / (float)GTAO_STEPS;        // 0..1, jittered
+            float stepFrac = ((float)i + noise) / (float)nSteps;        // 0..1, jittered
             float2 off = dir * stepFrac * screenRadius;
 
             // + direction.  The ONLY correct way to reject "same-surface"
@@ -309,7 +320,7 @@ float4 PS_SSAO(VS_PP_OUTPUT input) : SV_TARGET
         aoAccum += integrateArc( h1, h2, n );
     }
 
-    float ao = aoAccum / (float)GTAO_SLICES;
+    float ao = aoAccum / (float)nSlices;
     ao = saturate( pow( ao, fIntensity ) );
     return float4( ao, ao, ao, 1.0f );
 }
