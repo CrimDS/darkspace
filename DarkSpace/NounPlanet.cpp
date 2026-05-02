@@ -355,6 +355,32 @@ bool NounPlanet::postInitialize()
 			for ( size_t i = 0; i < planetMeshes2.size(); ++i )
 				planetMeshes2[i]->subdivideAndSpherify( 3 );
 
+			// Bind Planet.hlsl on every NodeComplexMesh2 in the planet
+			// scene — terrain AND the cloud shell (earth-class planets
+			// carry one).  Planet.hlsl propagates per-texel alpha
+			// (vTex.a * vMatDiffuse.a) to the output, so the cloud
+			// mesh's existing distance-driven alpha fade and per-pixel
+			// cloud-vs-gap mask both continue to work.  Without binding
+			// on clouds too, the cloud shell keeps the authored
+			// chart-island UVs and shows visible UV wedges across its
+			// surface (independent of and unrelated to the terrain).
+			//
+			// Idempotency guard mirrors NounStar::postInitialize —
+			// planet scene assets are shared via NounContext, so
+			// re-calling setShader on the same Material across
+			// instances was racing the render thread (caught a
+			// Reference null-deref in Material::createDevicePrimitives
+			// at startup).
+			for ( size_t i = 0; i < planetMeshes2.size(); ++i )
+			{
+				for ( int m = 0; m < planetMeshes2[i]->materialCount(); ++m )
+				{
+					Material * pMat = planetMeshes2[i]->material( m );
+					if ( pMat != NULL && CharString( pMat->shader() ) != "Shaders/Planet.hlsl" )
+						pMat->setShader( "Shaders/Planet.hlsl" );
+				}
+			}
+
 			if ( WidgetCast<NodeComplexMesh2>( m_pTerrain.pointer() ) == NULL )
 			{
 				TRACE( CharString().format(

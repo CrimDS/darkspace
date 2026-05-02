@@ -20,7 +20,24 @@
          AudioDS) — server-only DLLs (SelfUpdate) are gated by
          DeployDarkSpaceServer. -->
     <DeployDarkSpaceClient>true</DeployDarkSpaceClient>
+    <!-- VS's FastUpToDateCheck doesn't see medusa/Bin DLLs as inputs to
+         this project (they're linked by lib-path, not ProjectReference),
+         so without this VS skips MSBuild on Build whenever local sources
+         are unchanged — even if a medusa rebuild produced fresh DLLs.
+         Result: stale DLL deploy, stale shader deploy.  Forcing MSBuild
+         to run is cheap because Copy SkipUnchangedFiles short-circuits
+         the actual file work.  MUST be set here in the .vcxproj (not
+         Directory.Build.targets) — VS reads this property at project
+         evaluation, before .targets files are loaded. -->
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
   </PropertyGroup>
+  <!-- Tell VS that shader files are inputs to this project.  Even if
+       DisableFastUpToDateCheck above somehow gets disabled later, an edit
+       to any shader file will mark the project out-of-date and trigger
+       MSBuild → DeployShaders target → Copy → Bin\Shaders\ updates. -->
+  <ItemGroup>
+    <UpToDateCheckInput Include="..\Shaders\**\*" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
@@ -108,10 +125,6 @@
       </ImportLibrary>
       <AdditionalDependencies>DarkSpaceD.lib;GadgetsD.lib;InterfaceD.lib;</AdditionalDependencies>
     </Link>
-    <PostBuildEvent>
-      <Message>Copying shaders to $(OutDir)Shaders</Message>
-      <Command>xcopy /D /Y /I /E "$(ProjectDir)..\Shaders\*" "$(OutDir)Shaders\"</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <Midl>
@@ -167,10 +180,6 @@
       <AdditionalDependencies>DarkSpace.lib;Gadgets.lib;Interface.lib;</AdditionalDependencies>
       <LinkTimeCodeGeneration>UseFastLinkTimeCodeGeneration</LinkTimeCodeGeneration>
     </Link>
-    <PostBuildEvent>
-      <Message>Copying shaders to $(OutDir)Shaders</Message>
-      <Command>xcopy /D /Y /I /E "$(ProjectDir)..\Shaders\*" "$(OutDir)Shaders\"</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="DarkSpaceClient.cpp">
@@ -270,4 +279,12 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="DeployShaders" BeforeTargets="Build">
+    <ItemGroup>
+      <_ShaderFiles Include="$(ProjectDir)..\Shaders\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ShaderFiles)"
+          DestinationFiles="@(_ShaderFiles->'$(OutDir)Shaders\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>

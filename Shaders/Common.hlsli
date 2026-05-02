@@ -50,6 +50,20 @@ cbuffer CBPerFrame : register(b0)
     // loop so the compiler still knows the static cap.
     int         nShadowPCFTaps;
     int2        pad_occ;
+
+    // Chunk 5 — primary directional sun.  vSunDir.xyz is the direction the
+    // LIGHT POINTS (away from the sun); direction TOWARD the sun is
+    // -vSunDir.xyz.  vSunDir.w = 1 when a directional light is bound this
+    // frame, 0 otherwise.  vSunColor.xyz = linear sun RGB.  Filled CPU-side
+    // from the same m_Lights scan that drives the SH bake.
+    float4      vSunDir;
+    float4      vSunColor;
+
+    // Chunk 5.5 — visible sun's world position (NOT the directional light's
+    // hint vector — see vSunDir).  .w = 1 when a sun was submitted this
+    // frame.  Use for geometry-correct sun direction:
+    //     toSun = normalize(vSunWorldPos.xyz - worldPos)
+    float4      vSunWorldPos;
 };
 
 cbuffer CBPerObject : register(b1)

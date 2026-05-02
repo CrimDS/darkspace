@@ -343,6 +343,16 @@ inline int NounPlanet::hexCount() const
 
 inline NounPlanet::Hex NounPlanet::hex( int n ) const
 {
+	// Guard against stale unit hex indices on a planet whose path map
+	// has fewer nodes than the unit was last assigned to (replication
+	// drift, save / load mismatches, terrain rebuild).  Returning a
+	// default Hex prevents the array OOB crash in collision / damage
+	// (NounProjectile::collision → GadgetWeapon::hit → inflictDamage)
+	// observed in production; callers already do distance-based
+	// behaviour so a (0,0,0) position fallback fails closed (unit just
+	// doesn't see the splash damage rather than crashing the sim).
+	if ( !m_pMap.valid() || !m_pMap->isNodeValid( n ) )
+		return Hex();
 	return m_pMap->node( n );
 }
 

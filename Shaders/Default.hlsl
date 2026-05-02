@@ -306,6 +306,7 @@ float4 applyDiffuseSpecular(float fLightAmount, VS_OUTPUT input)
     return vPixel;
 }
 
+
 //-----------------------------------------------------------------------------
 // Normal mapping from bump texture
 //-----------------------------------------------------------------------------

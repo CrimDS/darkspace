@@ -31,6 +31,11 @@
 -->
 <Project>
 
+  <!-- DisableFastUpToDateCheck lives in the consuming .vcxproj, not   -->
+  <!-- here — VS reads that property at project-evaluation time, BEFORE -->
+  <!-- Directory.Build.targets is loaded, so setting it here is too     -->
+  <!-- late.  See DarkSpaceClient.vcxproj for the live setting.         -->
+
   <!-- ============================================================ -->
   <!-- Source-of-truth deploy lists.  All paths are relative to the  -->
   <!-- consuming project, so '..\..\Medusa\Bin\X.dll' resolves to    -->

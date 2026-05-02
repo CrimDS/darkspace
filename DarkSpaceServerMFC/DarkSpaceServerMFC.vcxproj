@@ -28,6 +28,9 @@
          common Medusa DLLs plus SelfUpdate; the client-only DLLs
          (DisplayD3D*, AudioDS) are gated by DeployDarkSpaceClient. -->
     <DeployDarkSpaceServer>true</DeployDarkSpaceServer>
+    <!-- See DarkSpaceClient.vcxproj for rationale — same medusa-DLL
+         tracking gap forces a project-evaluation-time placement here. -->
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseLinux|Win32'" Label="Configuration">
