@@ -1063,8 +1063,8 @@ inline T sqr( T number )
 	return number * number;
 }
 
-const float UPDATE_CHATTER_RATE = 2.0f;
-const float CHATTER_VOLUME = 0.25f;
+const float UPDATE_CHATTER_RATE = 120.0f;
+const float CHATTER_VOLUME = 0.15f;
 const int	CHATTER_COUNT = 10;
 const float TARGET_LOCK_RATE = 0.75f;
 const float CAMERA_TARGET_YAW = PI;

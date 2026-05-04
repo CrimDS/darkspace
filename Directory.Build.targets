@@ -69,11 +69,13 @@
   <!-- Client-only: renderer + audio backends.  Server is headless. -->
   <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
     <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioDS.dll" />
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioXA2.dll" />
     <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D.dll" />
     <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D12.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
     <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioDSD.dll" />
+    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioXA2D.dll" />
     <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3DD.dll" />
     <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D12D.dll" />
   </ItemGroup>
