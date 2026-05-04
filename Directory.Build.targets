@@ -42,50 +42,62 @@
   <!-- D:\palestar\Medusa\Bin\X.dll for any darkspace\<name>\ project -->
   <!-- ============================================================ -->
 
+  <!-- Source-dir helper: Win32 builds drop into ..\..\Medusa\Bin\, x64 builds
+       go to ..\..\Medusa\Bin\x64\.  Per-vcxproj OutDir mirrors this layout
+       so x86/x64 binaries don't collide.  See project_x64_cpp17_migration. -->
+  <PropertyGroup>
+    <_MedusaBinDir Condition="'$(Platform)'=='Win32'">..\..\Medusa\Bin\</_MedusaBinDir>
+    <_MedusaBinDir Condition="'$(Platform)'=='x64'">..\..\Medusa\Bin\x64\</_MedusaBinDir>
+  </PropertyGroup>
+
   <!-- Common: needed by both client AND server.  Configuration-gated
        so Debug projects pick up the *D.dll variants and Release picks
-       the un-suffixed ones. -->
+       the un-suffixed ones.  Server stays Win32-only (per migration plan)
+       so DebugLinux/ReleaseLinux groups are Win32-pathed. -->
   <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GCQ.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GUI3D.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\ijl15.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Medusa.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Network.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Render3D.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\SystemWin.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\World.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)GCQ.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)GUI3D.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)ijl15.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)Medusa.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)Network.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)Render3D.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)SystemWin.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)World.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GCQD.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\GUI3DD.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\ijl15.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\MedusaD.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\NetworkD.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\Render3DD.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\SystemWinD.dll" />
-    <_DarkSpaceCommonDeploy Include="..\..\Medusa\Bin\WorldD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)GCQD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)GUI3DD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)ijl15.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)MedusaD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)NetworkD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)Render3DD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)SystemWinD.dll" />
+    <_DarkSpaceCommonDeploy Include="$(_MedusaBinDir)WorldD.dll" />
   </ItemGroup>
 
-  <!-- Client-only: renderer + audio backends.  Server is headless. -->
+  <!-- Client-only: renderer + audio backends.  Server is headless.
+       AudioDS / DisplayD3D are Win32-only (legacy DX9 + DirectSound paths)
+       — x64 client uses XA2 + D3D12 exclusively per migration plan. -->
   <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioDS.dll" />
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioXA2.dll" />
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D.dll" />
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D12.dll" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioDS.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioXA2.dll" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3D.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3D12.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioDSD.dll" />
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\AudioXA2D.dll" />
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3DD.dll" />
-    <_DarkSpaceClientDeploy Include="..\..\Medusa\Bin\DisplayD3D12D.dll" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioDSD.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioXA2D.dll" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3DD.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3D12D.dll" />
   </ItemGroup>
 
-  <!-- Server-only: SelfUpdate (auto-patcher hook). -->
-  <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
-    <_DarkSpaceServerDeploy Include="..\..\Medusa\Bin\SelfUpdate.dll" />
+  <!-- Server-only: SelfUpdate (auto-patcher hook).  Server stays x86 — these
+       only deploy on Win32 builds. -->
+  <ItemGroup Condition="('$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux') And '$(Platform)'=='Win32'">
+    <_DarkSpaceServerDeploy Include="$(_MedusaBinDir)SelfUpdate.dll" />
   </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
-    <_DarkSpaceServerDeploy Include="..\..\Medusa\Bin\SelfUpdateD.dll" />
+  <ItemGroup Condition="('$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux') And '$(Platform)'=='Win32'">
+    <_DarkSpaceServerDeploy Include="$(_MedusaBinDir)SelfUpdateD.dll" />
   </ItemGroup>
 
   <!-- ============================================================ -->

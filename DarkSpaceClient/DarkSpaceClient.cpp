@@ -245,12 +245,13 @@ int CClientApp::StartGame()
 	// default to a single core unless someone forces multi-core support on..
 	if ( settings.get( "ForceMultiCore", (dword)0) == 0 || bCPUFail )
 	{
-		// Force ALL threads to run on the first core found..
-		DWORD nProcessAffMask = 0, nSystemAffMask = 0;
+		// Force ALL threads to run on the first core found..  Affinity masks are pointer-sized
+		// on x64 (DWORD_PTR), 32-bit on x86 — DWORD_PTR widens cleanly to both.
+		DWORD_PTR nProcessAffMask = 0, nSystemAffMask = 0;
 		if (! GetProcessAffinityMask( GetCurrentProcess(), &nProcessAffMask, &nSystemAffMask ) )
 			THROW_EXCEPTION( "Failed to get process affinity!" );
-		
-		DWORD nNewProcessAffMask = 1 << GetFirstBit( nProcessAffMask );
+
+		DWORD_PTR nNewProcessAffMask = (DWORD_PTR)1 << GetFirstBit( (dword)nProcessAffMask );
 		if (! SetProcessAffinityMask( GetCurrentProcess(), nNewProcessAffMask ) )
 			THROW_EXCEPTION( "Failed to set process affinity to core 1" );
 	}

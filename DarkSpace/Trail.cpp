@@ -120,7 +120,7 @@ void Trail::renderTrail( RenderContext &context, const Matrix33 & frame,
 	if ( positionVS.z > sm_fTrailFarClip )
 		return;		// trail is beyond the far clipping plane...
 
-	int nTrailSize = m_Trail.size();
+	int nTrailSize = (int)m_Trail.size();
 	int nVerts = (nTrailSize + 1) * 2;
 	if ( nVerts < 4 )
 		return;
@@ -243,7 +243,7 @@ void Trail::renderProjectileTrail( RenderContext &context, const Matrix33 & fram
 	if (! context.sphereVisible( positionVS, m_TrailRadius ) )
 		return;
 
-	int nTrailSize = m_Trail.size();
+	int nTrailSize = (int)m_Trail.size();
 	int nVerts = (nTrailSize + 1) * 2;
 	if ( nVerts < 4 )
 		return;

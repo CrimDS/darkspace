@@ -1167,7 +1167,7 @@ int NounShip::validateAllyShips()
 			++i;
 	}
 
-	return m_Allies.size();
+	return (int)m_Allies.size();
 }
 
 void NounShip::addAlly( NounShip * pAlly )

@@ -45,7 +45,7 @@ void StructureShipyard::simulate( dword nTick )
 			int nAvailable = pPlanet->resources() - MIN_PLANET_RES;
 			if ( nAvailable > MIN_SPEND_RES )
 			{
-				int nShipCount = m_BuildQueue.size();
+				int nShipCount = (int)m_BuildQueue.size();
 
 				// limit the number of ships we apply resources so it doesn't take too long ...
 				if ( nShipCount > MAX_BUILD_SHIPS )

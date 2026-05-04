@@ -302,7 +302,7 @@ bool ViewOptions::onMessage( const Message & msg )
 		}
 
 		Keyboard::enableKeyMap();
-		Keyboard::remap( msg.wparam, m_KeyRemap );
+		Keyboard::remap( (dword)msg.wparam, m_KeyRemap );
 
 		m_KeyRemap = 0;
 		updateKeyList();

@@ -529,7 +529,7 @@ void CPortView::OnStopSever()
 	}
 }
 
-void CPortView::OnTimer( UINT nIDEvent )
+void CPortView::OnTimer( UINT_PTR nIDEvent )
 {
 	if ( nIDEvent == 0x1 && m_pServerProcess )
 	{

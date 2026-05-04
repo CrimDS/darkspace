@@ -86,7 +86,7 @@ protected:
 
 inline int StructureShipyard::buildCount() const
 {
-	return m_BuildQueue.size();
+	return (int)m_BuildQueue.size();
 }
 
 

@@ -80,7 +80,7 @@ protected:
 	afx_msg void OnBrowseScript();
 	//}}AFX_MSG
 	afx_msg void OnStopSever();
-	afx_msg void OnTimer(UINT nIDEvent);
+	afx_msg void OnTimer(UINT_PTR nIDEvent);
 	afx_msg void OnDestroy();
 
 	DECLARE_MESSAGE_MAP()
