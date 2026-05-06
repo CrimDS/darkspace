@@ -40,12 +40,14 @@ public:
 
 private:
 	// Data
-	Array< BaseNode::Ref >	
+	Array< BaseNode::Ref >
 						m_PreCache;
 	int					m_PreCacheIndex;
 	float				m_fPreCacheTime;
 	bool				m_bCacheInitialized;
 	bool				m_bLoginPending;
+	int					m_nDrainPeakPending;	// peak Broker pending count seen during drain phase, used as monotonic denominator for the progress bar
+	int					m_nDrainStableFrames;	// consecutive frames Broker::pendingLoadCount() has been 0; we only dismiss after this exceeds a threshold so we don't fall through a transient zero between worker bursts (a finishing Material's deserializer can re-queue children one frame later)
 };
 
 //----------------------------------------------------------------------------

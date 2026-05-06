@@ -118,8 +118,12 @@ void GameDocument::onActivate()
 	// begin at the lobby screen
 	setGameState( GS_LOBBY );
 
-	// attempt to connect to server at localhost on port 9010
-	connect( 0, "localhost", 9010 );
+	// (Removed: connect( 0, "localhost", 9010 ).  Vestigial from when the
+	// launcher always co-started a local server — the localhost TCP succeeds
+	// against the launcher process which doesn't speak the game protocol, so
+	// waitJob then blocks 5s waiting for a SERVER_SEND_VERSION reply that
+	// never arrives.  The user picks a real server via the lobby UI, which
+	// calls connect() with the right address.)
 }
 
 void GameDocument::onLock()

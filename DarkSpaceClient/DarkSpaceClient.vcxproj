@@ -280,4 +280,30 @@
           DestinationFiles="@(_ShaderFiles->'$(OutDir)Shaders\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
   </Target>
+
+  <!-- Precompile every .hlsl with fxc.exe into <OutDir>Shaders/<base>.<entry>.cso -->
+  <!-- so ShaderD3D12::compileShader can D3DReadFileToBlob the bytecode instead of -->
+  <!-- running D3DCompileFromFile on every cold launch.  HLSL→DXBC is vendor-       -->
+  <!-- independent so the same blobs work on every GPU; the per-machine GPU        -->
+  <!-- codegen is cached separately by ID3D12PipelineLibrary at runtime.           -->
+  <!--                                                                             -->
+  <!-- We only precompile the canonical vs_main / ps_main entry points.  The       -->
+  <!-- runtime-side fallback list (vs_main30 / vs_main20 / ps_main30 / ps_main20)  -->
+  <!-- is a vestigial DX9-era convention that none of the current .hlsl files      -->
+  <!-- declare; precompiling them just produced fxc X3501 warnings on every build. -->
+  <!-- If a future shader adds those entry points, runtime D3DCompileFromFile will -->
+  <!-- pick them up unchanged — only the cold-launch fast path is affected.        -->
+  <PropertyGroup>
+    <FxcExe Condition="'$(FxcExe)' == '' And Exists('$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\fxc.exe')">$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\fxc.exe</FxcExe>
+    <FxcExe Condition="'$(FxcExe)' == ''">fxc.exe</FxcExe>
+  </PropertyGroup>
+  <Target Name="CompileShaders" AfterTargets="DeployShaders" Condition="'$(Configuration)'=='Release'">
+    <ItemGroup>
+      <_HlslFile Include="$(ProjectDir)..\Shaders\**\*.hlsl" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutDir)Shaders" />
+    <Message Importance="high" Text="Precompiling %(_HlslFile.Filename).hlsl → .cso" />
+    <Exec Command="&quot;$(FxcExe)&quot; /nologo /T vs_5_1 /E vs_main /Fo &quot;$(OutDir)Shaders\%(_HlslFile.Filename).vs_main.cso&quot; &quot;%(_HlslFile.FullPath)&quot;" />
+    <Exec Command="&quot;$(FxcExe)&quot; /nologo /T ps_5_1 /E ps_main /Fo &quot;$(OutDir)Shaders\%(_HlslFile.Filename).ps_main.cso&quot; &quot;%(_HlslFile.FullPath)&quot;" />
+  </Target>
 </Project>

@@ -114,7 +114,7 @@ void CClientApp::RunGame( InterfaceContext * pInterface )
 #ifndef _DEBUG
 	__try {
 #endif
-		// THE MAIN GAME LOOP 
+		// THE MAIN GAME LOOP
 		while (pInterface->render())
 		{
 			OnMainWindowFocusLoss(pInterface);

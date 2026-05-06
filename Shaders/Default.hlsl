@@ -86,65 +86,73 @@ float sampleShadowCascade(int cascade, float3 worldPos, float2 screenPos)
         float2(0.0f, 0.5f), float2(0.5f, 0.5f)
     };
 
+    // Default = "fully lit" (no shadow).  Single-return-at-end pattern keeps
+    // fxc's uniform-flow analysis happy; an early `return 1.0f` from the
+    // out-of-cascade branch tripped X4000 ("use of potentially uninitialized
+    // variable").  Behaviour is identical.
+    float fResult = 1.0f;
+
     // Project to cascade's light space
     float4 lightPos = mul(float4(worldPos, 1.0f), mCascadeViewProj[cascade]);
-
     float2 vLocalUV = (lightPos.xy / lightPos.w) * float2(0.5f, -0.5f) + 0.5f;
-    if (any(vLocalUV < 0.0f) || any(vLocalUV > 1.0f))
-        return 1.0f;
 
-    // Map to atlas quadrant
-    float2 vAtlasUV = vLocalUV * 0.5f + cascadeOffsets[cascade];
-
-    float fRefDepth = lightPos.z / lightPos.w;
-    float fBiasNDC = (fShadowDepthRange > 0.0f) ? (SHADOW_BIAS_WORLD / fShadowDepthRange) : 0.001f;
-    float fInvShadowDist = 1.0f / max(fShadowDistance, 0.001f);
-
-    float2 vTexel = 1.0f / szShadowMap;
-
-    // PCF bounds clamped to cascade quadrant
-    float2 quadMin = cascadeOffsets[cascade] + vTexel;
-    float2 quadMax = cascadeOffsets[cascade] + 0.5f - vTexel;
-
-    // Per-pixel rotation angle from interleaved gradient noise
-    float angle = interleavedGradientNoise(screenPos) * 6.2831853f;
-    float sa = sin(angle);
-    float ca = cos(angle);
-
-    // Poisson disk PCF — N taps with per-pixel rotation.  N comes from
-    // CB.nShadowPCFTaps (set per-frame from DisplayDevice::sm_nShaderDetail).
-    // SHADOW_PCF_TAPS_MAX = 16 = the size of poissonDisk; LOW takes the
-    // first 4 entries, MEDIUM the first 8, HIGH/EXTREME all 16.  The
-    // poisson set is pre-arranged so the first N samples form a reasonable
-    // sub-disk (no clustering); see poissonDisk definition.
-    float fShadow = 0.0f;
-    float filterRadius = 2.5f;     // in texels
-    int nTaps = clamp(nShadowPCFTaps, 1, SHADOW_PCF_TAPS_MAX);
-
-    [loop]
-    for (int i = 0; i < nTaps && i < SHADOW_PCF_TAPS_MAX; i++)
+    if (!any(vLocalUV < 0.0f) && !any(vLocalUV > 1.0f))
     {
-        // Rotate the Poisson sample
-        float2 offset = float2(
-            poissonDisk[i].x * ca - poissonDisk[i].y * sa,
-            poissonDisk[i].x * sa + poissonDisk[i].y * ca
-        );
-        float2 sampleUV = clamp(vAtlasUV + offset * filterRadius * vTexel, quadMin, quadMax);
-        float fStoredDepth = tShadowMap.SampleLevel(sLinear, sampleUV, 0).r;
+        // Map to atlas quadrant
+        float2 vAtlasUV = vLocalUV * 0.5f + cascadeOffsets[cascade];
 
-        if (fStoredDepth < 0.999f)
+        float fRefDepth = lightPos.z / lightPos.w;
+        float fBiasNDC = (fShadowDepthRange > 0.0f) ? (SHADOW_BIAS_WORLD / fShadowDepthRange) : 0.001f;
+        float fInvShadowDist = 1.0f / max(fShadowDistance, 0.001f);
+
+        float2 vTexel = 1.0f / szShadowMap;
+
+        // PCF bounds clamped to cascade quadrant
+        float2 quadMin = cascadeOffsets[cascade] + vTexel;
+        float2 quadMax = cascadeOffsets[cascade] + 0.5f - vTexel;
+
+        // Per-pixel rotation angle from interleaved gradient noise
+        float angle = interleavedGradientNoise(screenPos) * 6.2831853f;
+        float sa = sin(angle);
+        float ca = cos(angle);
+
+        // Poisson disk PCF — N taps with per-pixel rotation.  N comes from
+        // CB.nShadowPCFTaps (set per-frame from DisplayDevice::sm_nShaderDetail).
+        // SHADOW_PCF_TAPS_MAX = 16 = the size of poissonDisk; LOW takes the
+        // first 4 entries, MEDIUM the first 8, HIGH/EXTREME all 16.  The
+        // poisson set is pre-arranged so the first N samples form a reasonable
+        // sub-disk (no clustering); see poissonDisk definition.
+        float fShadow = 0.0f;
+        float filterRadius = 2.5f;     // in texels
+        int nTaps = clamp(nShadowPCFTaps, 1, SHADOW_PCF_TAPS_MAX);
+
+        [loop]
+        for (int i = 0; i < nTaps && i < SHADOW_PCF_TAPS_MAX; i++)
         {
-            float fBiasedDepth = fStoredDepth + fBiasNDC;
-            float fDepthDiff = fRefDepth - fBiasedDepth;
-            if (fDepthDiff > 0.0f)
+            // Rotate the Poisson sample
+            float2 offset = float2(
+                poissonDisk[i].x * ca - poissonDisk[i].y * sa,
+                poissonDisk[i].x * sa + poissonDisk[i].y * ca
+            );
+            float2 sampleUV = clamp(vAtlasUV + offset * filterRadius * vTexel, quadMin, quadMax);
+            float fStoredDepth = tShadowMap.SampleLevel(sLinear, sampleUV, 0).r;
+
+            if (fStoredDepth < 0.999f)
             {
-                float fDistanceScale = 1.0f - (fDepthDiff * fShadowDepthRange * fInvShadowDist);
-                fShadow += max(fDistanceScale, 0.0f);
+                float fBiasedDepth = fStoredDepth + fBiasNDC;
+                float fDepthDiff = fRefDepth - fBiasedDepth;
+                if (fDepthDiff > 0.0f)
+                {
+                    float fDistanceScale = 1.0f - (fDepthDiff * fShadowDepthRange * fInvShadowDist);
+                    fShadow += max(fDistanceScale, 0.0f);
+                }
             }
         }
+
+        fResult = saturate(1.0f - fShadow / (float)nTaps);
     }
 
-    return saturate(1.0f - fShadow / (float)nTaps);
+    return fResult;
 }
 
 float calculateLightAmount(VS_OUTPUT input)
@@ -195,6 +203,11 @@ float celestialSunVisibility(float3 worldPos, float3 toSun, float3 normal)
     // slop on the sphere we're sitting on.
     float3 origin = worldPos + normal * 1.0f;
 
+    // Single-return-at-end pattern: fxc's [unroll] flow analysis flags multi-
+    // return functions with X4000 even when every path is reachable.  Same
+    // semantics, no warning.
+    float fResult = 1.0f;
+
     [unroll]
     for (int i = 0; i < 32; ++i)
     {
@@ -219,9 +232,12 @@ float celestialSunVisibility(float3 worldPos, float3 toSun, float3 normal)
         // Squared perpendicular distance from sphere centre to the ray.
         float perpSq = dCenterSq - t * t;
         if (perpSq < rSq)
-            return 0.0f;    // ray hits sphere: shadowed
+        {
+            fResult = 0.0f; // ray hits sphere: shadowed
+            break;
+        }
     }
-    return 1.0f;
+    return fResult;
 }
 
 //-----------------------------------------------------------------------------

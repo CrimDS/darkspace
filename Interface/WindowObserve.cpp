@@ -218,13 +218,13 @@ void WindowObserve::onRender( RenderContext & context, const RectInt & window )
 			context.setFrame( GameDocument::s_mCamera );
 			context.setProjection( window, context.fov(), FRONT_PLANE, BACK_PLANE );
 			context.setTime( pContext->tick() * TICK_DURATION_S );
-			context.setShadowFocus( m_CameraTarget.valid() 
+			context.setShadowFocus( m_CameraTarget.valid()
 				? context.worldToView( m_CameraTarget->worldPosition() ) : Vector3( 0, 0, 1 ), SHADOW_MAP_FOCUS );
 
 			// set the ambient light
 			pDisplay->setAmbient( UNIVERSE_AMBIENT );
 			// render the universe
-			pContext->render( context, Matrix33::IDENTITY, Vector3::ZERO ); 
+			pContext->render( context, Matrix33::IDENTITY, Vector3::ZERO );
 
 			context.beginScene();
 		}
