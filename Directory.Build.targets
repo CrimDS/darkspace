@@ -76,16 +76,20 @@
   </ItemGroup>
 
   <!-- Client-only: renderer + audio backends.  Server is headless.
-       AudioDS / DisplayD3D are Win32-only (legacy DX9 + DirectSound paths)
-       — x64 client uses XA2 + D3D12 exclusively per migration plan. -->
+       DisplayD3D is Win32-only (legacy DX9 path) — x64 client uses D3D12 exclusively.
+       AudioXA2 is the active audio backend on both platforms.  AudioDS still ships on
+       both because Jukebox (background music) lives in AudioDS.dll: JukeboxDS uses
+       DirectShow, not DirectSound, so it works on x64 once built — the x64 build
+       compiles only JukeboxDS, the DirectSound surfaces are excluded.  Without this
+       deploy on x64, Jukebox::create() returns NULL and the game runs silent. -->
   <ItemGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='ReleaseLinux'">
-    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioDS.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioDS.dll" />
     <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioXA2.dll" />
     <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3D.dll" Condition="'$(Platform)'=='Win32'" />
     <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3D12.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='DebugLinux'">
-    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioDSD.dll" Condition="'$(Platform)'=='Win32'" />
+    <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioDSD.dll" />
     <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)AudioXA2D.dll" />
     <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3DD.dll" Condition="'$(Platform)'=='Win32'" />
     <_DarkSpaceClientDeploy Include="$(_MedusaBinDir)DisplayD3D12D.dll" />
