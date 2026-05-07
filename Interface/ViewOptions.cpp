@@ -591,12 +591,13 @@ bool ViewOptions::onBloomSlider(const Message & msg)
 	Settings settings( CLIENT_SETTINGS );
 	settings.put( "bloomScale", fBloomScale * 100 );
 
-	// Do NOT set sm_bUpdateHDR here.  The previous code recreated the entire
-	// HDR effect on each slider tick, which released D3D12 command allocators
-	// the GPU still had in flight (CDeviceChild::VerifyNotInUse → device
-	// removal).  DisplayEffectHDRD3D12 now re-reads "bloomScale" from
-	// Settings during every composite pass, so writing the new value here is
-	// enough — the next frame picks it up live with no resource churn.
+	// Don't recreate the HDR effect on slider tick.  The old "destroy and
+	// re-create" path released D3D12 command allocators the GPU still had in
+	// flight (CDeviceChild::VerifyNotInUse → device removal), AND leaked
+	// descriptor heap slots since DescriptorHeap::Free isn't called on
+	// release.  DisplayEffectHDRD3D12 now re-reads "bloomScale" from Settings
+	// during every composite pass, so writing the new value here is enough —
+	// the next frame picks it up live with no resource churn.
 
 	return true;
 }

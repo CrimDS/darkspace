@@ -56,6 +56,7 @@
 //-----------------------------------------------------------------------------
 
 #include "Common.hlsli"
+#include "ShadowSampling.hlsli"
 
 //-----------------------------------------------------------------------------
 
@@ -176,6 +177,25 @@ float4 ps_main(VS_PLANET_OUTPUT input) : SV_TARGET
 
     // ---- Day / night with soft terminator ----
     float  lit    = smoothstep(-0.1f, 0.3f, NdotL);
+
+    // ---- Shadows ----
+    // Cascaded shadow map: ships/structures (and other planets if they're
+    // within the cascade range around the player focus) write depth into
+    // tShadowMap; sampling it here lets their silhouettes fall on the planet
+    // surface.
+    // Celestial-body ray test (Chunk 4.5): occluder spheres for planets are
+    // submitted into vOccluders, so any planet/moon between this point and
+    // the sun blocks direct light regardless of cascade coverage.
+    // Both factor into `lit`, so a fully-shadowed daytime patch falls back
+    // to the night side (earthshine + lightmap) — same character of shadow
+    // the rest of the engine uses.
+    float fShadowAmount = 1.0f;
+    if (bEnableShadowMap)
+        fShadowAmount *= calculateLightAmount(input.vWorldPos, input.vPosition.xy);
+    if (nNumOccluders > 0)
+        fShadowAmount *= celestialSunVisibility(input.vWorldPos, toSun, N);
+    lit *= fShadowAmount;
+
     float3 dayLit = surface * sunRGB * lit;
 
     // ---- Fresnel limb darkening ----
