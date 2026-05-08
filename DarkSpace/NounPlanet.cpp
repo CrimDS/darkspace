@@ -17,6 +17,7 @@
 #include "NounShip.h"
 #include "NounUnit.h"
 #include "NounStructure.h"
+#include "PathMapPlanet.h"
 #include "NounProjectile.h"
 #include "NounStar.h"
 #include "NounEnhancement.h"
@@ -390,9 +391,29 @@ bool NounPlanet::postInitialize()
 
 			// look for an existing path map object inside the scene of this planet, if not found then create one dynamically
 			m_pMap = PathMap::findMap( m_pTerrain );
+
+			// Asset-side fallback: some planet scenes (notably the current
+			// earth.prt) ship with a plain BaseNode named "PathMap" instead
+			// of a real PathMapPlanet, because Resourcer has no
+			// PathMapPlanetPort to author one and the hex grid is generated
+			// procedurally anyway.  Without a PathMap-class node, findMap
+			// returns null, NounStructure::updatePosition early-outs at the
+			// "hex map isn't initialized yet" check, and every structure
+			// stays at the planet's origin (visible in-game as all
+			// structures stacked at the planet centre).  Create one
+			// programmatically so any planet missing one still gets a grid;
+			// PathMapPlanet::onAttached generates the hex sphere from the
+			// terrain's world hull on attach.
+			if ( !m_pMap.valid() )
+			{
+				PathMapPlanet * pNew = new PathMapPlanet();
+				m_pTerrain->attachNode( pNew );
+				m_pMap = pNew;
+			}
+
 			if ( m_pMap )
 			{
-				// now that we have a valid hex map, snap all units and structures to their hexes... 
+				// now that we have a valid hex map, snap all units and structures to their hexes...
 				for(int i=0;i<childCount();++i)
 				{
 					BaseNode * pChild = child( i );
