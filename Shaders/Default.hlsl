@@ -74,7 +74,14 @@ float4 applyDiffuseSpecular(float fLightAmount, VS_OUTPUT input)
     // -lightDir (lightDir = vLightDirection points light→surface).
     if (nNumOccluders > 0 && nLightType != LIGHT_SPOT)
     {
-        fLightAmount *= celestialSunVisibility(input.vWorldPos.xyz, -lightDir, input.vNormal);
+        // Bound the ray test as a SEGMENT (origin → sun) so planets BEYOND
+        // the sun on the same ray don't falsely shadow this surface.  Point
+        // light: the sun has a real position, use the actual distance.
+        // Directional light: light at infinity, no upper bound.
+        float fDistToSun = (nLightType == LIGHT_POINT)
+            ? length(vLightPosition.xyz - input.vWorldPos.xyz)
+            : 1.0e20f;
+        fLightAmount *= celestialSunVisibility(input.vWorldPos.xyz, -lightDir, input.vNormal, fDistToSun);
     }
 
     // Compute NdotL once, derive half-lambert from it

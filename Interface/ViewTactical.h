@@ -123,15 +123,16 @@ private:
 	PointInt			m_CursorPosition2;	// current cursor position
 	Vector3				m_CursorPosition;	// 3d position of the cursor
 
-	float				m_CameraYaw;	
-	float				m_CameraPitch;
-	
+	float				m_CameraYaw;			// camera yaw (driven directly by raw mouse delta)
+	float				m_CameraPitch;			// camera pitch (driven directly by raw mouse delta)
+
 	CameraMode			m_CameraMode;		// current camera mode
 	CameraMode			m_LastCameraMode;
 	Noun::wRef			m_CameraLock;		// camera is locked onto which object
 	float				m_CameraLockTime;
-	float				m_CameraZoom;
-	int					m_CameraZoomLevel;	// current zoom level
+	float				m_CameraZoom;			// rendered zoom distance — eased toward target each frame (fast TC)
+	float				m_CameraZoomFactor;		// continuous zoom multiplier (replaces the old discrete level index)
+	float				m_CameraZoomVelocity;	// log-rate of factor change per second; wheel ticks impulse-add, decays each frame
 
 	float				m_TargetTime;		// how long has this been the current target
 	float				m_UpdateChatter;

@@ -205,8 +205,8 @@ void NounPlanet::render( RenderContext &context,
 	NounBody::render( context, frame, position );
 
 	// Submit as a celestial occluder so the directional sun shadow-tests
-	// against this planet (Default.hlsl) and screen-space godrays don't
-	// paint into its 3D shadow cone (GodRays.hlsl PS_Composite).  Position
+	// against this planet (Default.hlsl) and the screen-space limb-glow
+	// effect knows this body's silhouette (LimbGlow.hlsl).  Position
 	// is world-space (matches NounStar::render's submitSunCandidate);
 	// distance for priority is to the camera.
 	DisplayDevice * pDisplay = context.display();

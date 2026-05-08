@@ -193,7 +193,14 @@ float4 ps_main(VS_PLANET_OUTPUT input) : SV_TARGET
     if (bEnableShadowMap)
         fShadowAmount *= calculateLightAmount(input.vWorldPos, input.vPosition.xy);
     if (nNumOccluders > 0)
-        fShadowAmount *= celestialSunVisibility(input.vWorldPos, toSun, N);
+    {
+        // Segment bound: origin → sun.  Without this, a planet BEYOND the
+        // sun on the same ray would falsely shadow the surface.
+        float fDistToSun = (vSunWorldPos.w > 0.5f)
+            ? length(vSunWorldPos.xyz - input.vWorldPos)
+            : 1.0e20f;
+        fShadowAmount *= celestialSunVisibility(input.vWorldPos, toSun, N, fDistToSun);
+    }
     lit *= fShadowAmount;
 
     float3 dayLit = surface * sunRGB * lit;

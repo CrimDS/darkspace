@@ -100,7 +100,8 @@ ViewTactical::ViewTactical() :
 	m_CameraPitch = PI / 4;
 	m_LastCameraMode = m_CameraMode = TARGET;
 	m_CameraZoom = 50.0f;
-	m_CameraZoomLevel = 3;
+	m_CameraZoomFactor = ZOOM_SCALE[3];		// 16x — matches old default level 3
+	m_CameraZoomVelocity = 0.0f;
 
 	m_fYaw = m_fYawV = 0.0f;
 	YawStatePressed m_yawState = YawStatePressed::None;
@@ -235,6 +236,30 @@ const float DECAY_RATE = 3.0f;
 const int	CONTROL_LAG = 5;
 const float CAMERA_SNAP_TIME = 1.0f;					// how long does it take for the camera to snap fully into the tactical frame/position
 
+// Velocity-based zoom for the mousewheel.  Each tick impulse-adds to
+// m_CameraZoomVelocity; each frame the factor moves by velocity × dt
+// and the velocity decays with time constant ZOOM_VELOCITY_TC.
+//
+// ZOOM_WHEEL_RATIO is the asymptotic visible factor change per tick if
+// the velocity were allowed to fully decay (i.e. one isolated click,
+// no follow-up).  Per-tick impulse magnitude is ln(ratio) / TC, picked
+// so the integral ∫ velocity dt over the decay window equals ln(ratio).
+//
+// Active scrolling sustains velocity; stopping the wheel lets velocity
+// decay to ~5% in 3·TC.  100 ms is short enough that "stop scrolling"
+// feels like an immediate stop (~300 ms tail) but long enough that
+// successive ticks blend into continuous motion at typical scroll rates.
+static Constant ZOOM_WHEEL_RATIO( "ZOOM_WHEEL_RATIO", 1.20f );
+static Constant ZOOM_VELOCITY_TC( "ZOOM_VELOCITY_TC", 0.10f );
+static Constant ZOOM_KEY_STEP   ( "ZOOM_KEY_STEP",    2.00f );
+
+// Exponential time constant for the m_CameraZoom → targetZoom ease.
+// Decoupled from the wheel velocity above — it smooths camera distance
+// transitions when the FOCUS changes (mode switch, target swap), not
+// the wheel input itself.  Short so wheel-driven motion isn't doubly
+// smoothed.
+static Constant CAMERA_ZOOM_SMOOTH_TIME( "CAMERA_ZOOM_SMOOTH_TIME", 0.05f );
+
 void ViewTactical::onUpdate( float t )
 {
 	GameContext * pContext = m_pDoc->context();
@@ -252,11 +277,59 @@ void ViewTactical::onUpdate( float t )
 
 	//----------------------------------------------------------------------------
 
-	float targetZoom = Max( pFocus->radius(), 1.0f) * ZOOM_SCALE[ m_CameraZoomLevel ];
-	if ( targetZoom > 6000 )
+	// Effective zoom-factor range.  The factor cap is the smaller of:
+	//   (a) the absolute factor table max (2048×), and
+	//   (b) the per-radius value that produces the 6000-unit distance
+	//       cap below — without this, factor has invisible headroom
+	//       above the visible limit and reversing direction at the
+	//       wall has to scroll back through that headroom before any
+	//       visible motion happens.
+	float zoomMaxFactor = Min<float>(
+		ZOOM_SCALE[ZOOM_LEVELS - 1],
+		6000.0f / Max( pFocus->radius(), 1.0f ) );
+	float zoomMinFactor = ZOOM_SCALE[0];
+
+	// Integrate zoom velocity into the factor and decay velocity.
+	// Wheel ticks added to m_CameraZoomVelocity in HM_MOUSEWHEEL; here
+	// we apply that velocity continuously each frame so a single click
+	// produces smooth motion over ~3·ZOOM_VELOCITY_TC, and successive
+	// clicks at typical scroll rates blend into continuous zoom rather
+	// than visible per-tick steps.
+	//
+	// Anti-windup at the clamp: while the factor is pinned at min/max
+	// the velocity must NOT keep accumulating in the direction of the
+	// wall, otherwise reversing scroll direction has to first overcome
+	// all the accumulated outward velocity before the factor moves.
+	// Zero the offending direction whenever the factor is clamped.
+	{
+		float zoomTC = Max<float>( ZOOM_VELOCITY_TC, 1e-4f );
+		m_CameraZoomFactor *= exp( m_CameraZoomVelocity * t );
+		if ( m_CameraZoomFactor < zoomMinFactor )
+		{
+			m_CameraZoomFactor = zoomMinFactor;
+			if ( m_CameraZoomVelocity < 0.0f )
+				m_CameraZoomVelocity = 0.0f;
+		}
+		else if ( m_CameraZoomFactor > zoomMaxFactor )
+		{
+			m_CameraZoomFactor = zoomMaxFactor;
+			if ( m_CameraZoomVelocity > 0.0f )
+				m_CameraZoomVelocity = 0.0f;
+		}
+		m_CameraZoomVelocity *= exp( -t / zoomTC );
+	}
+
+	float targetZoom = Max( pFocus->radius(), 1.0f) * m_CameraZoomFactor;
+	if ( targetZoom > 6000 )		// redundant with the factor cap above, kept as a safety net
 		targetZoom = 6000;
 	ASSERT( !_isnan( targetZoom ) );
-	m_CameraZoom += (targetZoom - m_CameraZoom) * t;
+
+	// Exponential ease toward targetZoom.  k = 1 - exp(-dt/Tc) gives a
+	// frame-rate-independent time constant Tc; clamped to <= 1 so big
+	// dt frames (debugger pauses, alt-tab) don't overshoot into NaN.
+	float kZoom = 1.0f - exp( -t / Max<float>( CAMERA_ZOOM_SMOOTH_TIME, 1e-4f ) );
+	if ( kZoom > 1.0f ) kZoom = 1.0f;
+	m_CameraZoom += (targetZoom - m_CameraZoom) * kZoom;
 	ASSERT( !_isnan( m_CameraZoom ) );
 
 	// reset the lock time any time the current target changes
@@ -704,10 +777,52 @@ bool ViewTactical::onMessage( const Message & msg )
 	switch( msg.message )
 	{
 	case HM_MOUSEWHEEL:
-		if ( int( msg.wparam ) > 0 )
-			m_CameraZoomLevel = Max( m_CameraZoomLevel - 1, 0 );
-		else
-			m_CameraZoomLevel = Min( m_CameraZoomLevel + 1, ZOOM_LEVELS - 1 );
+		{
+			// Velocity-based wheel zoom.  Each tick adds an impulse to
+			// m_CameraZoomVelocity; onUpdate continuously moves the
+			// factor by velocity·dt and decays velocity with TC
+			// ZOOM_VELOCITY_TC.  Result: scrolling produces continuous
+			// smooth zoom motion (no per-tick steps), and stopping the
+			// wheel lets velocity decay to ~0 within ~3·TC.
+			//
+			// wparam high word is the signed wheel delta (typically ±120
+			// per detent click — that's Win32 WHEEL_DELTA — though high-
+			// resolution / free-spin wheels deliver smaller values for
+			// sub-detent motion, which then naturally produce
+			// proportionally smaller impulses here).  HIWORD/WHEEL_DELTA
+			// are inlined to avoid pulling <windows.h> into this header.
+			// Sign convention: wheel up (positive ticks) = zoom IN =
+			// smaller factor = negative velocity.
+			float ticks = (float)((short)((msg.wparam >> 16) & 0xFFFF)) / 120.0f;
+			float zoomTC = Max<float>( ZOOM_VELOCITY_TC, 1e-4f );
+			float kickPerTick = log( (float)ZOOM_WHEEL_RATIO ) / zoomTC;
+			m_CameraZoomVelocity -= ticks * kickPerTick;
+
+			// Anti-windup at the wall — must run here as well as in
+			// onUpdate.  Multiple wheel events arrive in the message
+			// pump between frames; if the user scrolls out at the limit
+			// and then reverses (e.g. 5 outward + 5 inward in one
+			// frame), the outward impulses would otherwise leave a
+			// residual positive velocity that the inward impulses just
+			// cancel — onUpdate then sees zero net velocity and the
+			// camera doesn't move.  Clamping after every impulse means
+			// only the last direction in a burst counts when at a wall.
+			//
+			// The "max" used here is the same effective max onUpdate
+			// uses (radius-aware, capped by the 6000-unit distance
+			// limit) — clamping against the absolute table max would
+			// leave invisible headroom that the user has to unwind on
+			// reversal before any visible motion.
+			Noun * pFocusW = m_pDoc ? m_pDoc->focus() : NULL;
+			float zoomMaxFactor = ZOOM_SCALE[ZOOM_LEVELS - 1];
+			if ( pFocusW != NULL )
+				zoomMaxFactor = Min<float>( zoomMaxFactor,
+					6000.0f / Max( pFocusW->radius(), 1.0f ) );
+			if ( m_CameraZoomFactor >= zoomMaxFactor && m_CameraZoomVelocity > 0.0f )
+				m_CameraZoomVelocity = 0.0f;
+			else if ( m_CameraZoomFactor <= ZOOM_SCALE[0] && m_CameraZoomVelocity < 0.0f )
+				m_CameraZoomVelocity = 0.0f;
+		}
 		return true;
 	case HM_SYSKEYDOWN:
 		switch( msg.wparam )
@@ -748,11 +863,11 @@ bool ViewTactical::onMessage( const Message & msg )
 	case HM_KEYDOWN:
 		switch( msg.wparam )
 		{
-		case 'X':	
-			m_CameraZoomLevel = Min( m_CameraZoomLevel + 1, ZOOM_LEVELS - 1 );
+		case 'X':
+			m_CameraZoomFactor = Min( m_CameraZoomFactor * (float)ZOOM_KEY_STEP, ZOOM_SCALE[ZOOM_LEVELS - 1] );
 			return true;
 		case 'Z':
-			m_CameraZoomLevel = Max( m_CameraZoomLevel - 1, 0 );
+			m_CameraZoomFactor = Max( m_CameraZoomFactor / (float)ZOOM_KEY_STEP, ZOOM_SCALE[0] );
 			return true;
 		case HK_TAB:	// next camera view
 			nextCameraMode();
@@ -1127,7 +1242,7 @@ void ViewTactical::onRender( RenderContext & context, const RectInt & w )
 	pDisplay->setAmbient( UNIVERSE_AMBIENT );
 
 	// render the universe, this will call beginScene() on our RenderContext object..
-	// sm_bGameView gates view-specific post effects (god rays) so they only
+	// sm_bGameView gates view-specific post effects (limb glow) so they only
 	// appear in the main tactical view, not in planet / navigation / observer
 	// / engineering sub-views that also call WorldContext::render.
 	WorldContext::sm_bGameView = true;
@@ -1400,8 +1515,15 @@ bool ViewTactical::onCursorMove( const RectInt & window,
 	{
 		setCursorState( HIDDEN );
 
+		// Direct mapping: raw HID delta → camera angle, no smoothing.
+		// Smoothing was tried (40 ms exp ease) but produced a visible
+		// "jelly" / drift after the user stops the mouse; the user
+		// preferred the snappier direct response.  Per-frame jitter is
+		// minimised by the raw-input source already (sub-pixel, no
+		// integer-pixel quantization), and is fundamentally bounded by
+		// the render frame rate.
 		m_CameraYaw += CAMERA_YAW_RATE * delta.m_X;
-		m_CameraPitch = Clamp( m_CameraPitch + (CAMERA_PITCH_RATE * delta.m_Y), 
+		m_CameraPitch = Clamp( m_CameraPitch + (CAMERA_PITCH_RATE * delta.m_Y),
 			MIN_CAMERA_PITCH, MAX_CAMERA_PITCH );
 
 		// mouse movement keeps the camera in free mode

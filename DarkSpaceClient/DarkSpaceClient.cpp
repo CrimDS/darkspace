@@ -507,7 +507,13 @@ int CClientApp::StartGame()
 
 	PrimitiveMaterial::sm_bEnableSpecular = settings.get( "enableSpecular", 1 );
 	PrimitiveSurface::sm_bEnableLightMaps = settings.get( "enableLightmap", 1 );
-	PrimitiveSurface::sm_nAnisotropy = settings.get( "AF", 1 );
+	// DX9-only knob (DX12 hardcodes MaxAnisotropy=16 in the main sampler at
+	// DisplayDeviceD3D12.cpp:2837 and ignores this setting).  Default 16 —
+	// AF is essentially free on any GPU made this century, and DX9 with the
+	// previous default of 1 was getting bilinear-with-overhead instead of
+	// real anisotropic filtering.  Override via "AF=N" in config.ini if
+	// someone needs to drop it.
+	PrimitiveSurface::sm_nAnisotropy = settings.get( "AF", 16 );
 	DisplayDevice::sm_bWaitVB = settings.get( "waitVB", 1 );
 	Font::sm_bEnableAlpha = settings.get( "alphaFonts", 1 );
 	ViewGame::sm_bDisableTacticalActions = settings.get( "disableRightActions", (dword)0 ) != 0;
@@ -550,9 +556,11 @@ int CClientApp::StartGame()
 	// WorldContext::update concurrently with render.  Render reads world
 	// state from the published snapshot via Noun::calculateWorld's snapshot
 	// short-circuit (gated by tl_bRenderingFromSnapshot).  Requires
-	// useRenderSnapshot=1 (auto-enabled below).  Default off pending real
-	// combat-scene validation.
-	WorldClient::sm_bPipelinedSimRender = settings.get( "pipelinedSimRender", (dword)0 ) != 0;
+	// useRenderSnapshot=1 (auto-enabled below).  Default on (was off
+	// pending validation; D.1–D.5 + the Material/Broker deadlock fix at
+	// Material.cpp:129 stabilised it under combat scenes).  Set
+	// "pipelinedSimRender=0" in config.ini to fall back to the serial path.
+	WorldClient::sm_bPipelinedSimRender = settings.get( "pipelinedSimRender", (dword)1 ) != 0;
 	if ( WorldClient::sm_bPipelinedSimRender )
 		RenderContext::sm_bUseRenderSnapshot = true;
 
@@ -593,8 +601,8 @@ int CClientApp::StartGame()
 	else
 		RenderContext::sm_nShadowMapSize = 4096;
 
-	// set the shader detail (controls per-shader quality knobs — currently
-	// god-rays march sample count, future shaders can read the same flag)
+	// set the shader detail (controls per-shader quality knobs — e.g.
+	// shadow PCF tap count; future shaders can read the same flag)
 	CharString shaderDetail = settings.get( "shaderDetail", "HIGH" );
 	if ( shaderDetail == "LOW" )
 		DisplayDevice::sm_nShaderDetail = DisplayDevice::SHADER_DETAIL_LOW;

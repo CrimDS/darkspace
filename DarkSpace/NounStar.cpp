@@ -40,10 +40,10 @@ NounStar::NounStar() : m_nCheckFactionTick( 0 )
 
 void NounStar::render( RenderContext & context, const Matrix33 & frame, const Vector3 & position )
 {
-	// Submit our world position as a god-rays sun candidate — the closest
-	// star across all NounStar::render calls this frame wins, and
-	// DisplayEffectGodRays uses it as the ray origin.  (distance² is cheap to
-	// compare against other candidates; no sqrt needed.)
+	// Submit our world position as the sun candidate — the closest star
+	// across all NounStar::render calls this frame wins, and
+	// DisplayEffectLimbGlow uses it as the rim glow origin.  (distance² is
+	// cheap to compare against other candidates; no sqrt needed.)
 	if ( DisplayDevice * pDisplay = context.display() )
 	{
 		const Vector3 delta = position - context.position();

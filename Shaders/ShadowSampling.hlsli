@@ -170,8 +170,16 @@ float calculateLightAmount(float3 worldPos, float2 screenPos)
 // Origin is offset slightly along the normal before testing so the surface
 // itself doesn't self-shadow.  Skips occluders the origin is already inside
 // (the origin's own planet shouldn't shadow it).
+//
+// `fDistToSun` bounds the test as a SEGMENT (origin → sun) rather than an
+// infinite ray.  Without this bound a planet BEYOND the sun on the same ray
+// would falsely shadow the surface — the ray-hit test fires regardless of
+// whether the sphere is between origin and the light or past the light.  In
+// DarkSpace the sun is a POINT light so the caller can pass the actual
+// origin→sun distance; for true directional lights pass a very large value
+// (e.g. 1e20) to disable the bound.
 //-----------------------------------------------------------------------------
-float celestialSunVisibility(float3 worldPos, float3 toSun, float3 normal)
+float celestialSunVisibility(float3 worldPos, float3 toSun, float3 normal, float fDistToSun)
 {
     // Push origin off the surface to avoid self-intersection from precision
     // slop on the sphere we're sitting on.
@@ -202,12 +210,15 @@ float celestialSunVisibility(float3 worldPos, float3 toSun, float3 normal)
         float t = dot(oc, toSun);
         if (t <= 0.0f)
             continue;       // sphere is behind the origin along the sun ray
+        if (t >= fDistToSun)
+            continue;       // sphere is BEYOND the sun on the ray — light from
+                            // the sun reaches origin without intersecting it
 
         // Squared perpendicular distance from sphere centre to the ray.
         float perpSq = dCenterSq - t * t;
         if (perpSq < rSq)
         {
-            fResult = 0.0f; // ray hits sphere: shadowed
+            fResult = 0.0f; // segment hits sphere: shadowed
             break;
         }
     }
