@@ -123,8 +123,12 @@ private:
 	PointInt			m_CursorPosition2;	// current cursor position
 	Vector3				m_CursorPosition;	// 3d position of the cursor
 
-	float				m_CameraYaw;			// camera yaw (driven directly by raw mouse delta)
-	float				m_CameraPitch;			// camera pitch (driven directly by raw mouse delta)
+	// Mouse delta updates target instantly; rendered eases toward target
+	// each frame in onUpdate().
+	float				m_CameraYaw;
+	float				m_CameraPitch;
+	float				m_TargetYaw;
+	float				m_TargetPitch;
 
 	CameraMode			m_CameraMode;		// current camera mode
 	CameraMode			m_LastCameraMode;

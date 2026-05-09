@@ -46,8 +46,8 @@ cbuffer CBPerFrame : register(b0)
     int         nNumOccluders;
     // PCF tap count for sampleShadowCascade in Default.hlsl, set per-frame
     // from DisplayDevice::sm_nShaderDetail (LOW=4, MEDIUM=8, HIGH=16,
-    // EXTREME=16 + larger radius).  Bounded by SHADOW_PCF_TAPS_MAX in the
-    // loop so the compiler still knows the static cap.
+    // EXTREME=32).  Bounded by SHADOW_PCF_TAPS_MAX in the loop so the
+    // compiler still knows the static cap.
     int         nShadowPCFTaps;
     int2        pad_occ;
 

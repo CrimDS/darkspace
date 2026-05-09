@@ -32,8 +32,8 @@ static Constant			UPDATE_PLANET_CONTACTS( "UPDATE_PLANET_CONTACTS", 1.0f );
 static Constant			LEFT_TARGET_TIME( "LEFT_TARGET_TIME", 0.5f );
 
 const float				CAMERA_SNAP_TIME = 1.0f;					// how long does it take for the camera to snap fully into the tactical frame/position
-const float				CAMERA_PITCH_RATE = PI / 512;
-const float				CAMERA_YAW_RATE = PI / 256;
+const float				CAMERA_PITCH_RATE = PI / 1440;
+const float				CAMERA_YAW_RATE = PI / 720;
 const float				MIN_CAMERA_PITCH = -PI / 16;
 const float				MAX_CAMERA_PITCH = PI / 2;
 

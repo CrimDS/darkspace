@@ -24,7 +24,7 @@
 #define SHADOW_BIAS_WORLD       3.0f
 #define NUM_CASCADES            4
 #define CASCADE_BLEND_RANGE     0.15f   // fraction of cascade radius used for blending
-#define SHADOW_PCF_TAPS_MAX     16
+#define SHADOW_PCF_TAPS_MAX     32
 
 //-----------------------------------------------------------------------------
 // Cascaded shadow map sampling
@@ -33,11 +33,18 @@
 //   Cascade 2: bottom-left  Cascade 3: bottom-right
 //-----------------------------------------------------------------------------
 
-// 16-tap Poisson disk for smooth soft shadows.  Order is significant —
-// the first 4 / 8 / 16 entries each form a roughly-uniform sub-disk so
-// the shadow PCF loop can scale tap count via SHADOW_PCF_TAPS_MAX without
-// clustering the samples into one region of the disk.
-static const float2 poissonDisk[16] = {
+// 32-tap Poisson disk for smooth soft shadows.  Order is significant —
+// the first 4 / 8 / 16 / 32 entries each form a roughly-uniform sub-disk
+// so the shadow PCF loop can scale tap count via SHADOW_PCF_TAPS_MAX
+// without clustering the samples into one region of the disk.
+//   LOW (4 taps), MEDIUM (8), HIGH (16): use the original 16-point set in
+//   slots 0-15 — those positions are unchanged for back-compat.
+//   EXTREME (32 taps): adds 16 hand-picked gap-filler points in slots
+//   16-31.  Combined 32-point distribution covers the disk densely
+//   enough for smoother penumbra gradients without the clusters that
+//   would come from a uniform random fill.
+static const float2 poissonDisk[32] = {
+    // Slots 0-15 — original 16-point set, unchanged
     float2(-0.9420f, -0.3990f), float2( 0.9456f, -0.7685f),
     float2(-0.0942f, -0.9294f), float2( 0.3448f,  0.2935f),
     float2(-0.9159f,  0.4579f), float2(-0.8154f, -0.8796f),
@@ -45,7 +52,17 @@ static const float2 poissonDisk[16] = {
     float2( 0.4432f, -0.4032f), float2(-0.5067f, -0.0876f),
     float2( 0.0592f,  0.8639f), float2(-0.2370f,  0.8855f),
     float2( 0.3942f,  0.7170f), float2( 0.7413f, -0.1150f),
-    float2(-0.6667f,  0.6773f), float2( 0.1584f, -0.6624f)
+    float2(-0.6667f,  0.6773f), float2( 0.1584f, -0.6624f),
+    // Slots 16-31 — gap-fill points placed in the larger voids of the
+    // first 16, walking around the disk to avoid clustering.
+    float2( 0.8500f,  0.3000f), float2(-0.0500f,  0.0500f),
+    float2( 0.6500f, -0.5500f), float2( 0.6200f,  0.4500f),
+    float2(-0.1000f, -0.3500f), float2(-0.7000f,  0.1000f),
+    float2( 0.2000f,  0.5500f), float2(-0.5500f, -0.5500f),
+    float2( 0.2500f, -0.2000f), float2( 0.5500f,  0.0500f),
+    float2(-0.3500f, -0.4000f), float2( 0.1000f,  0.3000f),
+    float2(-0.0500f, -0.5500f), float2( 0.7500f,  0.4000f),
+    float2(-0.5000f,  0.5000f), float2( 0.4000f, -0.8500f)
 };
 
 // Interleaved gradient noise for per-pixel rotation (no banding)
@@ -94,10 +111,10 @@ float sampleShadowCascade(int cascade, float3 worldPos, float2 screenPos)
 
         // Poisson disk PCF — N taps with per-pixel rotation.  N comes from
         // CB.nShadowPCFTaps (set per-frame from DisplayDevice::sm_nShaderDetail).
-        // SHADOW_PCF_TAPS_MAX = 16 = the size of poissonDisk; LOW takes the
-        // first 4 entries, MEDIUM the first 8, HIGH/EXTREME all 16.  The
-        // poisson set is pre-arranged so the first N samples form a reasonable
-        // sub-disk (no clustering); see poissonDisk definition.
+        // SHADOW_PCF_TAPS_MAX = 32 = the size of poissonDisk; LOW takes the
+        // first 4 entries, MEDIUM the first 8, HIGH the first 16, EXTREME all
+        // 32.  The poisson set is pre-arranged so the first N samples form a
+        // reasonable sub-disk (no clustering); see poissonDisk definition.
         float fShadow = 0.0f;
         float filterRadius = 2.5f;     // in texels
         int nTaps = clamp(nShadowPCFTaps, 1, SHADOW_PCF_TAPS_MAX);

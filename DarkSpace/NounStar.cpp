@@ -40,14 +40,19 @@ NounStar::NounStar() : m_nCheckFactionTick( 0 )
 
 void NounStar::render( RenderContext & context, const Matrix33 & frame, const Vector3 & position )
 {
-	// Submit our world position as the sun candidate — the closest star
-	// across all NounStar::render calls this frame wins, and
-	// DisplayEffectLimbGlow uses it as the rim glow origin.  (distance² is
-	// cheap to compare against other candidates; no sqrt needed.)
+	// Submit our world position + radius to the per-frame star list.
+	// Two consumers downstream:
+	//   - DisplayEffectLimbGlow / CBPerFrame use the CLOSEST submission as
+	//     the rim-glow origin and geometry-correct sun direction.
+	//   - DisplayEffectLensFlare iterates the top-N submissions and renders
+	//     a streak per star, with shape and intensity scaled by apparent
+	//     angular size — distant stars produce tiny dim flares, mid-range
+	//     stars produce full streaks, close stars collapse.
+	// (distance² is cheap to compare against other candidates; no sqrt needed.)
 	if ( DisplayDevice * pDisplay = context.display() )
 	{
 		const Vector3 delta = position - context.position();
-		pDisplay->submitSunCandidate( position, delta.magnitude2() );
+		pDisplay->submitSunCandidate( position, radius(), delta.magnitude2() );
 	}
 
 	bool occlusion = false;

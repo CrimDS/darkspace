@@ -5,10 +5,15 @@
 //       bright angular prominences at the silhouette that drive bloom.
 //
 //       Design rules (learned the hard way):
-//         - disc body stays BELOW the bloom threshold (~0.65) so bloom
-//           doesn't engage on large uniform regions and produce chunky
-//           bilinear-upscale blobs
-//         - only the limb ring + flare spikes exceed the threshold
+//         - large uniform regions of the disc stay BELOW the bloom
+//           threshold (~0.65) so bloom doesn't produce chunky bilinear-
+//           upscale blobs.  A small tight hot core IS allowed to exceed
+//           the threshold — it blooms into a clean halo and gives the
+//           sun a clip-saturated centre that downstream additive post
+//           (lens flare anamorphic streak) integrates with naturally.
+//         - bright contributors are: the small central hot core, the
+//           narrow Fresnel limb ring, and the sparse flare spikes.
+//           Everything else stays in the colour-modulated mid range.
 //         - no tDiffuse sampling — fully procedural
 //         - material is bound with LightEnable=false so the renderer takes
 //           the no-light single-draw path (no per-light loop, no shadow
@@ -192,6 +197,33 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     float heat = saturate( cells * 0.7f + temperature * 0.4f );
     float3 plasma = lerp( kCool, kHot, heat );
 
+    // ---- Hot saturated central core --------------------------------------
+    // Pre-clips the very centre of the disc to white at HDR brightness ~2.0,
+    // matching how a real bright source clips a camera sensor.  Reasons:
+    //
+    //  - Downstream additive post effects (lens flare anamorphic streak,
+    //    HDR bloom) layer onto an already-white centre instead of drawing
+    //    visible artefacts over the coloured disc body.  A streak crossing
+    //    a yellow-orange disc reads as "a bright stripe through the sun";
+    //    a streak crossing a clipped-white centre reads as "the streak is
+    //    OF the sun".  This is the trick Elite Dangerous / Star Citizen
+    //    use — bright source pre-saturates, post effects merge naturally.
+    //  - pow(NdotV, 8) keeps the hot region tightly concentrated to the
+    //    inner ~25% of the projected disc — at NdotV=0.7 contribution is
+    //    already down to 5%.  So bloom triggers on a small bright spot
+    //    (clean halo) rather than on a large uniform region (chunky
+    //    bilinear-upscale blob — the failure mode the disc-body design
+    //    explicitly avoids).
+    //  - Brightness 1.2 keeps the centre a clip-saturated white spot
+    //    without overpowering the surface detail underneath.  Higher
+    //    values (2.0+) drowned the Worley granulation across the disc
+    //    once bloom amplified the bright spot outward.
+    //  - Per-star tint at the bottom of this shader applies to this layer
+    //    too — a red-giant material tints the white-clip warm, a blue-
+    //    giant material tints it cool, matching the rest of the surface.
+    float coreFalloff = pow( NdotV, 12.0f );
+    plasma += float3( 1.2f, 1.2f, 1.2f ) * coreFalloff;
+
     // ---- Limb brightening: narrow Fresnel halo ---------------------------
     // pow(limb, 6) keeps the bright band tight to the silhouette — at the
     // very edge contribution peaks near 2.0 (HDR, drives bloom into a clean
@@ -202,6 +234,19 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // iteration).
     float rim = pow( limb, 6.0f );
     plasma += float3( 1.20f, 0.80f, 0.30f ) * rim * 1.8f;
+
+    // ---- Soft outer corona -----------------------------------------------
+    // Wider lower-intensity Fresnel layer that extends a warm halo past
+    // the narrow limb peak — reads as the stellar atmosphere / corona.
+    // pow(limb, 2) is much wider than the rim's pow(limb, 6), so this
+    // contributes meaningfully across the outer ~50% of the disc rather
+    // than the outer ~20%.  Peak weight 0.2 keeps it as a subtle warm
+    // gradient bleeding into the disc edge — higher (0.5+) reinforced
+    // the rim's silhouette peak instead of softening between it and the
+    // disc body, and bloom amplified the doubled-up rim outward across
+    // the disc and washed out the surface detail underneath.
+    float corona = pow( limb, 2.0f );
+    plasma += float3( 1.00f, 0.65f, 0.25f ) * corona * 0.2f;
 
     // ---- Sparse flare prominences ---------------------------------------
     // Two layers of angular noise keyed on (N.x, N.z) — approximately the

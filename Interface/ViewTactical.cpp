@@ -98,6 +98,8 @@ ViewTactical::ViewTactical() :
 	sm_CameraPosition = Vector3( 0.0f );
 	m_CameraYaw = PI / 4;
 	m_CameraPitch = PI / 4;
+	m_TargetYaw = m_CameraYaw;
+	m_TargetPitch = m_CameraPitch;
 	m_LastCameraMode = m_CameraMode = TARGET;
 	m_CameraZoom = 50.0f;
 	m_CameraZoomFactor = ZOOM_SCALE[3];		// 16x — matches old default level 3
@@ -229,6 +231,8 @@ const float SCROLL_HIGH_MARGIN	= 0.95f;
 const float CAMERA_DOLLY_RATE	= 10.0f;				// how fast does the camera scroll
 const float MIN_CAMERA_PITCH = -PI / 16;
 const float MAX_CAMERA_PITCH = PI / 2;
+const float CAMERA_PITCH_RATE = PI / 1920;
+const float CAMERA_YAW_RATE = PI / 1920;
 const float MIN_CAMERA_ZOOM = 10.0f;
 const float MAX_CAMERA_ZOOM = 200.0f;
 const float CONTACT_RADIUS = 5000.0f;
@@ -262,6 +266,23 @@ static Constant CAMERA_ZOOM_SMOOTH_TIME( "CAMERA_ZOOM_SMOOTH_TIME", 0.05f );
 
 void ViewTactical::onUpdate( float t )
 {
+	// Ease rendered camera angles toward the mouse-driven target.
+	// Non-FREE modes drive m_CameraYaw/Pitch directly via snap-track in
+	// the switch below; sync target = rendered there so transitions
+	// into FREE pick up where snap left off.
+	{
+		const float CAMERA_LOOK_TC = 0.008f;
+		if ( m_CameraMode != FREE )
+		{
+			m_TargetYaw   = m_CameraYaw;
+			m_TargetPitch = m_CameraPitch;
+		}
+		float k = ( t > 0.0f ) ? ( 1.0f - exp( -t / CAMERA_LOOK_TC ) ) : 1.0f;
+		if ( k > 1.0f ) k = 1.0f;
+		m_CameraYaw   += ( m_TargetYaw   - m_CameraYaw   ) * k;
+		m_CameraPitch += ( m_TargetPitch - m_CameraPitch ) * k;
+	}
+
 	GameContext * pContext = m_pDoc->context();
 	ASSERT( pContext );
 
@@ -747,8 +768,6 @@ void ViewTactical::onUpdate( float t )
 	}
 }
 
-const float CAMERA_PITCH_RATE = PI / 1024;
-const float CAMERA_YAW_RATE = PI / 1024;
 const float CAMERA_ZOOM_RATE = 250.0f;
 const float ORBIT_MASS = 100.0f;			// a body must be atleast this mass for a ship to orbit
 
@@ -1515,18 +1534,21 @@ bool ViewTactical::onCursorMove( const RectInt & window,
 	{
 		setCursorState( HIDDEN );
 
-		// Direct mapping: raw HID delta → camera angle, no smoothing.
-		// Smoothing was tried (40 ms exp ease) but produced a visible
-		// "jelly" / drift after the user stops the mouse; the user
-		// preferred the snappier direct response.  Per-frame jitter is
-		// minimised by the raw-input source already (sub-pixel, no
-		// integer-pixel quantization), and is fundamentally bounded by
-		// the render frame rate.
-		m_CameraYaw += CAMERA_YAW_RATE * delta.m_X;
-		m_CameraPitch = Clamp( m_CameraPitch + (CAMERA_PITCH_RATE * delta.m_Y),
+		// Zoom-aware sensitivity: sqrt(REF/zoom), clamped.  Faster at
+		// close-up (combat sweep), finer at max zoom (precision survey).
+		const float REFERENCE_ZOOM = 1000.0f;
+		const float MIN_SENS_FACTOR = 0.30f;
+		const float MAX_SENS_FACTOR = 2.00f;
+		float sensFactor = ( m_CameraZoom > 1.0f )
+			? sqrtf( REFERENCE_ZOOM / m_CameraZoom )
+			: MAX_SENS_FACTOR;
+		if ( sensFactor < MIN_SENS_FACTOR ) sensFactor = MIN_SENS_FACTOR;
+		if ( sensFactor > MAX_SENS_FACTOR ) sensFactor = MAX_SENS_FACTOR;
+
+		m_TargetYaw += CAMERA_YAW_RATE * sensFactor * delta.m_X;
+		m_TargetPitch = Clamp( m_TargetPitch + CAMERA_PITCH_RATE * sensFactor * delta.m_Y,
 			MIN_CAMERA_PITCH, MAX_CAMERA_PITCH );
 
-		// mouse movement keeps the camera in free mode
 		m_LastCameraMode = FREE;
 		return true;
 	}
@@ -1542,6 +1564,9 @@ bool ViewTactical::onLeftDown( const RectInt & window, const PointInt & position
 	m_fLeftDownTime = 0.0f;
 	m_LastCameraMode = m_CameraMode;
 	m_CameraMode = FREE;
+
+	m_TargetYaw   = m_CameraYaw;
+	m_TargetPitch = m_CameraPitch;
 
 	return true;
 }
@@ -1577,6 +1602,9 @@ bool ViewTactical::onRightDown( const RectInt & window,
 	m_bRightDown = true;
 	m_LastCameraMode = m_CameraMode;
 	m_CameraMode = FREE;
+
+	m_TargetYaw   = m_CameraYaw;
+	m_TargetPitch = m_CameraPitch;
 
 	return true;
 }
