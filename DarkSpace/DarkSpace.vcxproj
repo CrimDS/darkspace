@@ -123,7 +123,6 @@
       <PreprocessorDefinitions Condition="'$(Platform)'=='x64'">_DEBUG;_USRDLL;GAME_DLL;WIN32;_WINDOWS;USE_PLAIN_LUA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
-      <BufferSecurityCheck>false</BufferSecurityCheck>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <PrecompiledHeaderOutputFile>$(IntDir)DarkSpace.pch</PrecompiledHeaderOutputFile>
       <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
@@ -168,7 +167,6 @@
       <PreprocessorDefinitions Condition="'$(Platform)'=='Win32'">NDEBUG;_USRDLL;WIN32;_WINDOWS;GAME_DLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Platform)'=='x64'">NDEBUG;_USRDLL;WIN32;_WINDOWS;GAME_DLL;USE_PLAIN_LUA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
-      <BufferSecurityCheck>false</BufferSecurityCheck>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <PrecompiledHeader />
@@ -223,7 +221,6 @@
       <PreprocessorDefinitions Condition="'$(Platform)'=='x64'">_DEBUG;_USRDLL;GAME_DLL;WIN32;_WINDOWS;USE_PLAIN_LUA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
-      <BufferSecurityCheck>false</BufferSecurityCheck>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <PrecompiledHeaderOutputFile>.\Debug/DarkSpace.pch</PrecompiledHeaderOutputFile>
       <AssemblerListingLocation>.\Debug/</AssemblerListingLocation>
@@ -267,7 +264,6 @@
       <PreprocessorDefinitions Condition="'$(Platform)'=='Win32'">NDEBUG;_USRDLL;WIN32;_WINDOWS;GAME_DLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Platform)'=='x64'">NDEBUG;_USRDLL;WIN32;_WINDOWS;GAME_DLL;USE_PLAIN_LUA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
-      <BufferSecurityCheck>false</BufferSecurityCheck>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <PrecompiledHeader />
       <PrecompiledHeaderOutputFile>.\Release/DarkSpace.pch</PrecompiledHeaderOutputFile>

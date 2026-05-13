@@ -493,11 +493,17 @@ int CClientApp::StartGame()
 	config.applicationName.format("DarkSpace v%u (Build %u)", GetProgramVersion(), GetProgramBuild() );
 	config.displayMode = settings.get( "displayMode", "" );
 	config.bWindowed = settings.get( "windowed", (dword)0) != 0;
-	// FSAA setting removed — D3D12 uses post-process FXAA (always on); the
-	// MSAA path is D3D9-only and the config value never had any effect under
-	// D3D12.  Hardcoded to NONE; the platform/display init API still takes
-	// the field for D3D9 backward compat.
-	config.eFSAA = DisplayDevice::FSAA_NONE;
+	// FSAA setting — under D3D12, this selects the post-process AA path
+	// (no hardware MSAA backend).  Mapping in DisplayDeviceD3D12::initialize:
+	//   FSAA_NONE          → AA_NONE   (tonemap only, no AA)
+	//   FSAA_NONMASKABLE   → AA_FXAA   (single-pass FXAA, current default)
+	//   FSAA_2_SAMPLES+    → AA_SMAA   (3-pass MLAA-style edge AA;
+	//                                   quality preset comes from shaderDetail)
+	// The launcher's setup-page combo (PageVideo.cpp) writes the setting
+	// using describeFSAA() strings, so the round-trip via findFSAA() picks
+	// up the same value the user picked.
+	CharString sFSAA = settings.get( "FSAA", "FSAA_NONE" );
+	config.eFSAA = DisplayDevice::findFSAA( sFSAA );
 	config.bSoftwareCursor = settings.get( "softwareCursor", (dword)0 ) != 0;
 	config.bInvertButtons = settings.get( "invertButtons", (dword)0 ) != 0;
 	config.audioKhz = settings.get( "audioKhz", 44100 );

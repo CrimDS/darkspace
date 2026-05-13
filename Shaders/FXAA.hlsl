@@ -1,16 +1,20 @@
 //-----------------------------------------------------------------------------
 // File: FXAA.hlsl
 // Desc: Fast Approximate Anti-Aliasing (FXAA 3.11 quality preset) + ACES
-//       filmic tonemap on output.
-//       Fullscreen post-process pass — samples the scene render target and
-//       outputs anti-aliased, tonemapped pixels to the back buffer.
+//       filmic tonemap, applied per-sample so AA runs in display space.
+//       Fullscreen post-process pass — samples the linear-HDR scene render
+//       target, tonemaps each fetched texel inside the shader, then runs the
+//       FXAA edge/blend math on the tonemapped values.  Final pixel goes
+//       straight to the backbuffer.
 //
-//       Tonemap: Narkowicz 2015 ACES filmic approximation.  Applied at the
-//       two exit points (contrast-low early-out + final resolved sample)
-//       so every path through the shader feeds the backbuffer tonemapped.
-//       FXAA edge detection runs BEFORE tonemap (linear domain) — the
-//       threshold is relative to local contrast so the choice of domain is
-//       cosmetic; this keeps the branch free of an extra tonemap call.
+//       Earlier the tonemap was applied ONCE at the end of FXAA, which meant
+//       luma comparisons and sub-pixel blending happened in linear HDR.  In
+//       that domain the edge-detection threshold is brightness-dependent
+//       (the same perceptual contrast looks tiny in shadows and huge in
+//       highlights), and edge midpoints come out as ACES((A+B)/2) rather
+//       than the perceptually-correct (ACES(A)+ACES(B))/2 — visible as
+//       firefly amplification on bright AA edges (engine glows, star rims,
+//       lensflare skirts).  Tonemapping per-sample fixes both.
 // (c)2024 Palestar
 //-----------------------------------------------------------------------------
 
@@ -48,7 +52,8 @@ VS_OUT vs_main(uint id : SV_VertexID)
 }
 
 //-----------------------------------------------------------------------------
-// Luminance helper
+// Luminance helper — FXAA's classic GLuma approximation.  Operates on the
+// tonemapped RGB now, so the threshold check is in display space.
 //-----------------------------------------------------------------------------
 
 float FxaaLuma(float3 rgb)
@@ -84,6 +89,28 @@ float SampleExposure()
     return (e > 1e-4f) ? e : 1.0f;
 }
 
+//-----------------------------------------------------------------------------
+// Sample the scene RT and immediately apply exposure + tonemap.  The exposure
+// is cached as a uniform across the pixel shader — sampled once per pixel
+// from a 1x1 texture, then reused for every AA neighbor fetch — so all the
+// downstream FXAA math operates on display-space values.
+//
+// Caveat: bilinear-filtered fetches blend the underlying linear-HDR texels
+// before this function tonemaps the result, so a sub-pixel offset sample
+// gives tonemap(bilinear(HDR)) rather than the strictly-correct
+// bilinear(tonemap(HDR)).  Difference is small on most pixels and only shows
+// up at extreme HDR edges; the dominant benefit of this restructuring is that
+// FXAA's luma + threshold + step-search now run in perceptual space, which
+// is where the real AA-quality gain comes from.
+//-----------------------------------------------------------------------------
+
+static float gExposure;     // cached SampleExposure() result, set at top of ps_main
+
+float3 sampleTM(float2 uv)
+{
+    return ACESFilmic( tScene.Sample(sLinear, uv).rgb * gExposure );
+}
+
 
 //-----------------------------------------------------------------------------
 // FXAA 3.11 — Quality preset
@@ -91,14 +118,17 @@ float SampleExposure()
 
 float4 ps_main(VS_OUT input) : SV_TARGET
 {
+    gExposure = SampleExposure();
+
     float2 posM = input.vUV;
 
-    // Sample center and 4 neighbors
-    float3 rgbM  = tScene.Sample(sLinear, posM).rgb;
-    float3 rgbN  = tScene.Sample(sLinear, posM + float2( 0, -1) * rcpFrame).rgb;
-    float3 rgbS  = tScene.Sample(sLinear, posM + float2( 0,  1) * rcpFrame).rgb;
-    float3 rgbW  = tScene.Sample(sLinear, posM + float2(-1,  0) * rcpFrame).rgb;
-    float3 rgbE  = tScene.Sample(sLinear, posM + float2( 1,  0) * rcpFrame).rgb;
+    // Sample center and 4 neighbors — all tonemapped at fetch time so FXAA
+    // operates in display space.
+    float3 rgbM  = sampleTM(posM);
+    float3 rgbN  = sampleTM(posM + float2( 0, -1) * rcpFrame);
+    float3 rgbS  = sampleTM(posM + float2( 0,  1) * rcpFrame);
+    float3 rgbW  = sampleTM(posM + float2(-1,  0) * rcpFrame);
+    float3 rgbE  = sampleTM(posM + float2( 1,  0) * rcpFrame);
 
     float lumaM = FxaaLuma(rgbM);
     float lumaN = FxaaLuma(rgbN);
@@ -112,17 +142,18 @@ float4 ps_main(VS_OUT input) : SV_TARGET
     rangeMin = min(rangeMin, lumaM);
     float range = rangeMax - rangeMin;
 
-    // Skip FXAA if contrast is below threshold
+    // Skip FXAA if contrast is below threshold — return the center sample,
+    // which is already exposure-scaled and tonemapped.
     if (range < max(fEdgeThresholdMin, rangeMax * fEdgeThreshold))
     {
-        return float4(ACESFilmic(rgbM * SampleExposure()), 1.0f);
+        return float4(rgbM, 1.0f);
     }
 
-    // Sample diagonal neighbors
-    float3 rgbNW = tScene.Sample(sLinear, posM + float2(-1, -1) * rcpFrame).rgb;
-    float3 rgbNE = tScene.Sample(sLinear, posM + float2( 1, -1) * rcpFrame).rgb;
-    float3 rgbSW = tScene.Sample(sLinear, posM + float2(-1,  1) * rcpFrame).rgb;
-    float3 rgbSE = tScene.Sample(sLinear, posM + float2( 1,  1) * rcpFrame).rgb;
+    // Sample diagonal neighbors (also tonemapped)
+    float3 rgbNW = sampleTM(posM + float2(-1, -1) * rcpFrame);
+    float3 rgbNE = sampleTM(posM + float2( 1, -1) * rcpFrame);
+    float3 rgbSW = sampleTM(posM + float2(-1,  1) * rcpFrame);
+    float3 rgbSE = sampleTM(posM + float2( 1,  1) * rcpFrame);
 
     float lumaNW = FxaaLuma(rgbNW);
     float lumaNE = FxaaLuma(rgbNE);
@@ -175,8 +206,8 @@ float4 ps_main(VS_OUT input) : SV_TARGET
     float2 posN = posB - offNP;
     float2 posP = posB + offNP;
 
-    float lumaEndN = FxaaLuma(tScene.Sample(sLinear, posN).rgb);
-    float lumaEndP = FxaaLuma(tScene.Sample(sLinear, posP).rgb);
+    float lumaEndN = FxaaLuma(sampleTM(posN));
+    float lumaEndP = FxaaLuma(sampleTM(posP));
 
     float lumaMM = lumaM - ((lumaP + lumaN2) * 0.5f);
     bool lumaMLTZero = (lumaMM < 0.0f);
@@ -194,8 +225,8 @@ float4 ps_main(VS_OUT input) : SV_TARGET
         if (!doneN) posN -= offNP;
         if (!doneP) posP += offNP;
 
-        if (!doneN) lumaEndN = FxaaLuma(tScene.Sample(sLinear, posN).rgb) - (lumaP + lumaN2) * 0.5f;
-        if (!doneP) lumaEndP = FxaaLuma(tScene.Sample(sLinear, posP).rgb) - (lumaP + lumaN2) * 0.5f;
+        if (!doneN) lumaEndN = FxaaLuma(sampleTM(posN)) - (lumaP + lumaN2) * 0.5f;
+        if (!doneP) lumaEndP = FxaaLuma(sampleTM(posP)) - (lumaP + lumaN2) * 0.5f;
 
         doneN = doneN || (abs(lumaEndN) >= gradP * 0.5f);
         doneP = doneP || (abs(lumaEndP) >= gradP * 0.5f);
@@ -225,14 +256,12 @@ float4 ps_main(VS_OUT input) : SV_TARGET
     float pixelOffsetGood = goodSpan ? pixelOffset : 0.0f;
     float pixelOffsetSubpix = max(pixelOffsetGood, blendL);
 
-    // Final sample with subpixel offset
+    // Final sample with subpixel offset — already tonemapped via sampleTM.
     float2 finalPos = posM;
     if (horzSpan)
         finalPos.y += pixelOffsetSubpix * lengthSign;
     else
         finalPos.x += pixelOffsetSubpix * lengthSign;
 
-    float3 rgbF = tScene.Sample(sLinear, finalPos).rgb;
-
-    return float4(ACESFilmic(rgbF * SampleExposure()), 1.0f);
+    return float4(sampleTM(finalPos), 1.0f);
 }

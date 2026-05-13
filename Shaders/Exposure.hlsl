@@ -96,7 +96,12 @@ float4 PS_AdaptExposure(VS_PP_OUTPUT input) : SV_TARGET
             float2 uv = cell + float2( jx, jy ) / float2( (float)EXPOSURE_TAPS_X, (float)EXPOSURE_TAPS_Y );
 
             float3 c = tScene.SampleLevel( sLinear, uv, 0 ).rgb;
-            float lum = max( dot( c, float3(0.2126f, 0.7152f, 0.0722f) ), 1e-4f );
+            // NaN-safe floor: !(x > 1e-4f) catches both NaN and tiny/negative
+            // values.  A NaN in the scene RT (corrupt material, divide-by-zero
+            // somewhere upstream) would otherwise poison the geometric mean →
+            // exposure RT → screen, with no path to recover until process exit.
+            float lum = dot( c, float3(0.2126f, 0.7152f, 0.0722f) );
+            if ( !(lum > 1e-4f) ) lum = 1e-4f;
             logLumSum += log2( lum );
         }
     }
@@ -108,7 +113,14 @@ float4 PS_AdaptExposure(VS_PP_OUTPUT input) : SV_TARGET
     float target = clamp( fKey / max( meanLum, 1e-4f ), fMinExposure, fMaxExposure );
 
     float prev = tPrevExp.SampleLevel( sLinear, float2(0.5f, 0.5f), 0 ).r;
-    if ( prev < 1e-4f ) prev = 1.0f;                        // first-frame init
+    // NaN-safe init: `NaN < anything` is false in IEEE-754, so the prior
+    // `prev < 1e-4f` form silently let NaN propagate into the EMA forever.
+    // Repro: alt-tab away from a windowed game; on some D3D12 swap-chain
+    // transitions the exposure RT briefly contains garbage that includes
+    // NaN bit patterns, the lerp below then writes NaN back, and every
+    // subsequent frame reads NaN → screen blows pure white permanently.
+    // `!(prev > 1e-4f)` catches NaN, zero, negative, and too-small.
+    if ( !(prev > 1e-4f) ) prev = 1.0f;
 
     // EMA blend — fAdaptRate is per-call, not per-second.  The effect
     // caller computes it from dt × rate so scene changes adapt in a

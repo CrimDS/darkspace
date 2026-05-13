@@ -1,162 +1,145 @@
-// Microsoft Visual C++ generated resource script.
-//
+// DarkSpaceSetup.rc - Modern x64 setup dialog
+// Pure Win32 dialog templates, Segoe UI font, organized by group boxes.
+
 #include "resource.h"
-
-#define APSTUDIO_READONLY_SYMBOLS
-/////////////////////////////////////////////////////////////////////////////
-//
-// Generated from the TEXTINCLUDE 2 resource.
-//
-#include "afxres.h"
+#include <winres.h>
 
 /////////////////////////////////////////////////////////////////////////////
-#undef APSTUDIO_READONLY_SYMBOLS
+// English (United States)
 
-/////////////////////////////////////////////////////////////////////////////
-// English (U.S.) resources
-
-#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
-#ifdef _WIN32
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #pragma code_page(1252)
-#endif //_WIN32
-
-#ifdef APSTUDIO_INVOKED
-/////////////////////////////////////////////////////////////////////////////
-//
-// TEXTINCLUDE
-//
-
-1 TEXTINCLUDE 
-BEGIN
-    "resource.h\0"
-END
-
-2 TEXTINCLUDE 
-BEGIN
-    "#include ""afxres.h""\r\n"
-    "\0"
-END
-
-3 TEXTINCLUDE 
-BEGIN
-    "#define _AFX_NO_SPLITTER_RESOURCES\r\n"
-    "#define _AFX_NO_OLE_RESOURCES\r\n"
-    "#define _AFX_NO_TRACKER_RESOURCES\r\n"
-    "#define _AFX_NO_PROPERTY_RESOURCES\r\n"
-    "\r\n"
-    "#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)\r\n"
-    "#ifdef _WIN32\r\n"
-    "LANGUAGE 9, 1\r\n"
-    "#pragma code_page(1252)\r\n"
-    "#endif //_WIN32\r\n"
-    "#include ""res\\DarkSpaceSetup.rc2""  // non-Microsoft Visual C++ edited resources\r\n"
-    "#include ""afxres.rc""         // Standard components\r\n"
-    "#endif\r\n"
-    "\0"
-END
-
-#endif    // APSTUDIO_INVOKED
 
 
 /////////////////////////////////////////////////////////////////////////////
-//
-// Dialog
-//
+// Main host dialog.  Contains a tab control, an OK button, and a Cancel
+// button.  The three page dialogs (Video/Audio/Options) are created as
+// child windows of the tab control's display area at runtime.
 
-IDD_PAGE_VIDEO DIALOGEX 0, 0, 238, 294
-STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_DISABLED | WS_CAPTION
-CAPTION "Video"
-FONT 8, "MS Shell Dlg", 0, 0, 0x0
+IDD_MAIN DIALOGEX 0, 0, 380, 320
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "DarkSpace Setup"
+FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    COMBOBOX        IDC_COMBO3,33,17,83,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    COMBOBOX        IDC_COMBO2,125,17,83,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Enable Specular",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,34,36,68,10
-    CONTROL         "Enable LightMaps",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,34,48,73,10
-    CONTROL         "Vertical Sync",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,34,60,57,10
-    CONTROL         "Software Cursor",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,34,72,66,10
-    CONTROL         "Alpha Fonts",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,125,36,53,10
-    CONTROL         "Enable HDR",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,125,48,56,10
-    CONTROL         "Windowed",IDC_CHECK6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,125,60,50,10
-    CONTROL         "Disable Shaders",IDC_CHECK10,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,125,72,67,10
-    COMBOBOX        IDC_COMBO6,19,119,95,65,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    COMBOBOX        IDC_COMBO7,19,148,95,65,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Enable Shadows",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,34,84,69,10
-    COMBOBOX        IDC_COMBO9,121,119,95,65,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    COMBOBOX        IDC_COMBO8,19,179,95,65,CBS_DROPDOWNLIST | NOT WS_VISIBLE | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Slider1",IDC_SLIDER1,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,11,241,80,15
-    CONTROL         "Slider1",IDC_SLIDER4,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,117,241,80,15
-    CONTROL         "Slider1",IDC_SLIDER5,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,11,273,80,15
-    CONTROL         "",IDC_SLIDER6,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,115,273,80,15
-    LTEXT           "Resolution",IDC_STATIC,125,7,34,8
-    LTEXT           "Texture Detail",IDC_STATIC,19,108,45,8
-    LTEXT           "Ship Trail Length:",IDC_STATIC,15,231,56,8
-    LTEXT           "Missile/Fighter Trail Length:",IDC_STATIC,121,230,88,8
-    LTEXT           "Particle/Explosion Detail",IDC_STATIC,15,262,78,8
-    LTEXT           "Auto Configure",IDC_STATIC,33,7,48,8
-    LTEXT           "00000000000000",IDC_SHIPTRAIL_PERCENT,93,246,20,8
-    LTEXT           "00000000000000",IDC_MISSILE_PERCENT,200,246,20,8
-    LTEXT           "00000000000000",IDC_PARTICLE_PERCENT,93,278,20,8
-    LTEXT           "Graphics Detail",IDC_STATIC,19,138,49,8
-    LTEXT           "Bloom Scale",IDC_STATIC,121,262,40,8
-    LTEXT           "00000000000000",IDC_MISSILE_PERCENT2,199,278,20,8
-    LTEXT           "Full Screen Anti-Aliasing",IDC_STATIC,19,168,76,8,NOT WS_VISIBLE
-    LTEXT           "Shadow Detail",IDC_STATIC,121,108,47,8
-    COMBOBOX        IDC_COMBO10,121,148,95,65,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Anisotropic Filtering",IDC_STATIC,121,138,62,8
-END
-
-IDD_PAGE_AUDIO DIALOGEX 0, 0, 267, 102
-STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_DISABLED | WS_CAPTION
-CAPTION "Audio"
-FONT 8, "MS Shell Dlg", 0, 0, 0x0
-BEGIN
-    COMBOBOX        IDC_COMBO4,5,16,70,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    COMBOBOX        IDC_COMBO5,5,45,70,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    COMBOBOX        IDC_COMBO7,5,75,70,65,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Slider2",IDC_SLIDER2,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,85,15,115,15
-    CONTROL         "Slider2",IDC_SLIDER3,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,85,45,115,15
-    LTEXT           "Mixer Khz",IDC_STATIC,5,5,32,8
-    LTEXT           "Channels",IDC_STATIC,5,35,30,8
-    LTEXT           "SFX Volume",IDC_STATIC,85,5,40,8
-    LTEXT           "Music Volume",IDC_STATIC,85,35,45,8
-    LTEXT           "00000000",IDC_SFXVOLUME,205,20,33,8
-    LTEXT           "00000000",IDC_MUSICVOLUME,205,50,33,8
-    LTEXT           "Voices:",IDC_STATIC,5,65,24,8
-    LTEXT           "Music Directory:",IDC_STATIC,85,65,52,8
-    EDITTEXT        IDC_EDIT1,85,75,150,14,ES_AUTOHSCROLL | ES_READONLY
-    PUSHBUTTON      "...",IDC_BUTTON1,235,75,20,14
-END
-
-IDD_PAGE_GENERAL DIALOGEX 0, 0, 272, 167
-STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_DISABLED | WS_CAPTION
-CAPTION "Options"
-FONT 8, "MS Shell Dlg", 0, 0, 0x0
-BEGIN
-    LTEXT           "Connection Speed:",IDC_STATIC,5,5,62,8
-    COMBOBOX        IDC_COMBO1,5,15,150,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    RTEXT           "0000000000000000000000000000",IDC_BPS_TEXT,35,30,117,8
-    CONTROL         "Enable Yaw Control",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,66,78,10
-    CONTROL         "Show Shield Status",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,76,79,10
-    CONTROL         "Show Turn Status",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,86,73,10
-    CONTROL         "Show Contacts",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,96,64,10
-    COMBOBOX        IDC_COMBO2,6,121,80,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "FPS Limit:",IDC_STATIC,6,111,32,8
-    CONTROL         "Enable UDP",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,42,55,10
-    CONTROL         "Invert Mouse Buttons",IDC_CHECK6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,102,66,83,10
-    CONTROL         "Disable Right Actions",IDC_CHECK7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,102,78,83,10
-    CONTROL         "Enable Multi-Core",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,102,90,71,10
+    CONTROL         "",IDC_TAB,"SysTabControl32",WS_TABSTOP,7,7,366,287
+    DEFPUSHBUTTON   "OK",IDOK,267,300,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,323,300,50,14
 END
 
 
 /////////////////////////////////////////////////////////////////////////////
-//
+// Video page.  Embedded inside the tab control's display rect.
+
+IDD_PAGE_VIDEO DIALOGEX 0, 0, 358, 268
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Display",IDC_STATIC,5,3,348,42
+    LTEXT           "Resolution:",IDC_STATIC,15,17,40,8
+    COMBOBOX        IDC_VID_RESOLUTION,60,15,120,200,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Auto Configure:",IDC_STATIC,15,33,55,8
+    COMBOBOX        IDC_VID_AUTOCONFIG,75,31,105,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "Windowed",IDC_VID_WINDOWED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,195,16,60,10
+    CONTROL         "VSync",IDC_VID_VSYNC,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,195,32,60,10
+    CONTROL         "Software Cursor",IDC_VID_SOFTCURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,265,16,80,10
+    CONTROL         "Alpha Fonts",IDC_VID_ALPHAFONTS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,265,32,80,10
+
+    GROUPBOX        "Quality",IDC_STATIC,5,50,348,72
+    LTEXT           "Texture Detail:",IDC_STATIC,15,64,50,8
+    COMBOBOX        IDC_VID_TEXTUREDETAIL,70,62,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Graphics Detail:",IDC_STATIC,180,64,55,8
+    COMBOBOX        IDC_VID_GRAPHICSDETAIL,240,62,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Shadow Detail:",IDC_STATIC,15,80,50,8
+    COMBOBOX        IDC_VID_SHADOWDETAIL,70,78,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Shader Detail:",IDC_STATIC,180,80,55,8
+    COMBOBOX        IDC_VID_SHADERDETAIL,240,78,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Anti-Aliasing:",IDC_STATIC,15,96,50,8
+    COMBOBOX        IDC_VID_AA,70,94,100,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "Enable Shadows",IDC_VID_SHADOWS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,180,95,90,10
+    CONTROL         "Disable Shaders",IDC_VID_DISABLESHADERS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,275,95,75,10
+    CONTROL         "Enable HDR",IDC_VID_HDR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,110,80,10
+    CONTROL         "Enable Specular",IDC_VID_SPECULAR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,100,110,85,10
+    CONTROL         "Enable LightMaps",IDC_VID_LIGHTMAPS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,190,110,95,10
+
+    GROUPBOX        "Effects",IDC_STATIC,5,127,348,134
+    LTEXT           "Bloom Scale:",IDC_STATIC,15,141,50,8
+    CONTROL         "",IDC_VID_BLOOM,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,140,240,12
+    LTEXT           "100%",IDC_VID_BLOOM_TXT,316,142,30,8
+    LTEXT           "Ship Trails:",IDC_STATIC,15,170,50,8
+    CONTROL         "",IDC_VID_SHIPTRAIL,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,169,240,12
+    LTEXT           "100%",IDC_VID_SHIPTRAIL_TXT,316,171,30,8
+    LTEXT           "Missile Trails:",IDC_STATIC,15,199,50,8
+    CONTROL         "",IDC_VID_MISSILETRAIL,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,198,240,12
+    LTEXT           "100%",IDC_VID_MISSILETRAIL_TXT,316,200,30,8
+    LTEXT           "Particles:",IDC_STATIC,15,228,50,8
+    CONTROL         "",IDC_VID_PARTICLES,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,70,227,240,12
+    LTEXT           "100%",IDC_VID_PARTICLES_TXT,316,229,30,8
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+// Audio page.
+
+IDD_PAGE_AUDIO DIALOGEX 0, 0, 358, 268
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Volume",IDC_STATIC,5,3,348,75
+    LTEXT           "SFX:",IDC_STATIC,15,20,20,8
+    CONTROL         "",IDC_AUD_SFX,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,40,18,270,12
+    LTEXT           "100%",IDC_AUD_SFX_TXT,316,20,30,8
+    LTEXT           "Music:",IDC_STATIC,15,46,25,8
+    CONTROL         "",IDC_AUD_MUSIC,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP,40,44,270,12
+    LTEXT           "100%",IDC_AUD_MUSIC_TXT,316,46,30,8
+    CONTROL         "Mute audio when window loses focus",IDC_AUD_MUTE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,62,200,10
+
+    GROUPBOX        "Music",IDC_STATIC,5,83,348,40
+    LTEXT           "Music Directory:",IDC_STATIC,15,98,55,8
+    EDITTEXT        IDC_AUD_MUSICDIR,15,108,280,12,ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON      "Browse...",IDC_AUD_BROWSE,300,108,46,12
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+// Options page.
+
+IDD_PAGE_OPTIONS DIALOGEX 0, 0, 358, 268
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Network",IDC_STATIC,5,3,348,42
+    LTEXT           "Connection Speed:",IDC_STATIC,15,17,60,8
+    COMBOBOX        IDC_OPT_BPS,80,15,140,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "Enable UDP",IDC_OPT_UDP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,32,80,10
+
+    GROUPBOX        "Display Options",IDC_STATIC,5,50,348,58
+    CONTROL         "Show Shield Status",IDC_OPT_SHIELDSTATUS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,64,110,10
+    CONTROL         "Show Turn Status",IDC_OPT_TURNSTATUS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,78,110,10
+    CONTROL         "Show Contacts",IDC_OPT_CONTACTS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,92,110,10
+    LTEXT           "FPS Limit:",IDC_STATIC,180,66,40,8
+    COMBOBOX        IDC_OPT_FPSLIMIT,225,64,80,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+
+    GROUPBOX        "Controls",IDC_STATIC,5,113,348,58
+    CONTROL         "Enable Yaw Control",IDC_OPT_YAW,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,127,110,10
+    CONTROL         "Invert Mouse Buttons",IDC_OPT_INVERTBUTTONS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,141,110,10
+    CONTROL         "Disable Right-Click Actions",IDC_OPT_RIGHTACTIONS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,155,140,10
+    CONTROL         "Enable Multi-Core",IDC_OPT_MULTICORE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,180,127,110,10
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+// Icon
+
+IDR_MAINFRAME           ICON                    "res\\DarkSpaceSetup.ico"
+
+
+/////////////////////////////////////////////////////////////////////////////
 // Version
-//
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,1
- PRODUCTVERSION 1,0,0,1
+ FILEVERSION 2,0,0,0
+ PRODUCTVERSION 2,0,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -169,15 +152,16 @@ VS_VERSION_INFO VERSIONINFO
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
-        BLOCK "040904B0"
+        BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "ClientSetup MFC Application"
-            VALUE "FileVersion", "1, 0, 0, 1"
-            VALUE "InternalName", "ClientSetup"
-            VALUE "LegalCopyright", "Copyright (C) 2000"
-            VALUE "OriginalFilename", "ClientSetup.EXE"
-            VALUE "ProductName", "ClientSetup Application"
-            VALUE "ProductVersion", "1, 0, 0, 1"
+            VALUE "CompanyName", "Palestar"
+            VALUE "FileDescription", "DarkSpace Setup"
+            VALUE "FileVersion", "2.0.0.0"
+            VALUE "InternalName", "DarkSpaceSetup"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Palestar"
+            VALUE "OriginalFilename", "DarkSpaceSetup.exe"
+            VALUE "ProductName", "DarkSpace"
+            VALUE "ProductVersion", "2.0.0.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -185,154 +169,3 @@ BEGIN
         VALUE "Translation", 0x409, 1200
     END
 END
-
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// Dialog Info
-//
-
-IDD_PAGE_VIDEO DLGINIT
-BEGIN
-    IDC_COMBO3, 0x403, 8, 0
-0x6948, 0x6867, 0x7365, 0x0074, 
-    IDC_COMBO3, 0x403, 5, 0
-0x6146, 0x7473, "\000" 
-    IDC_COMBO3, 0x403, 7, 0
-0x654d, 0x6964, 0x6d75, "\000" 
-    IDC_COMBO3, 0x403, 5, 0
-0x6c53, 0x776f, "\000" 
-    IDC_COMBO6, 0x403, 5, 0
-0x4948, 0x4847, "\000" 
-    IDC_COMBO6, 0x403, 7, 0
-0x454d, 0x4944, 0x4d55, "\000" 
-    IDC_COMBO6, 0x403, 4, 0
-0x4f4c, 0x0057, 
-    IDC_COMBO7, 0x403, 4, 0
-0x4f4c, 0x0057, 
-    IDC_COMBO7, 0x403, 7, 0
-0x454d, 0x4944, 0x4d55, "\000" 
-    IDC_COMBO7, 0x403, 5, 0
-0x4948, 0x4847, "\000" 
-    IDC_COMBO9, 0x403, 4, 0
-0x4f4c, 0x0057, 
-    IDC_COMBO9, 0x403, 7, 0
-0x454d, 0x4944, 0x4d55, "\000" 
-    IDC_COMBO9, 0x403, 5, 0
-0x4948, 0x4847, "\000" 
-    IDC_COMBO9, 0x403, 8, 0
-0x5845, 0x5254, 0x4d45, 0x0045, 
-    0
-END
-
-IDD_PAGE_AUDIO DLGINIT
-BEGIN
-    IDC_COMBO4, 0x403, 6, 0
-0x3232, 0x3530, 0x0030, 
-    IDC_COMBO4, 0x403, 6, 0
-0x3434, 0x3031, 0x0030, 
-    IDC_COMBO4, 0x403, 6, 0
-0x3834, 0x3030, 0x0030, 
-    IDC_COMBO5, 0x403, 2, 0
-0x0032, 
-    IDC_COMBO5, 0x403, 2, 0
-0x0031, 
-    IDC_COMBO7, 0x403, 2, 0
-0x0038, 
-    IDC_COMBO7, 0x403, 3, 0
-0x3631, "\000" 
-    IDC_COMBO7, 0x403, 3, 0
-0x3233, "\000" 
-    IDC_COMBO7, 0x403, 3, 0
-0x3436, "\000" 
-    IDC_COMBO7, 0x403, 4, 0
-0x3231, 0x0038, 
-    0
-END
-
-IDD_PAGE_GENERAL DLGINIT
-BEGIN
-    IDC_COMBO2, 0x403, 5, 0
-0x6f4e, 0x656e, "\000" 
-    IDC_COMBO2, 0x403, 3, 0
-0x3033, "\000" 
-    IDC_COMBO2, 0x403, 3, 0
-0x3036, "\000" 
-    IDC_COMBO2, 0x403, 3, 0
-0x3039, "\000" 
-    IDC_COMBO2, 0x403, 4, 0
-0x3231, 0x0030, 
-    0
-END
-
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// Icon
-//
-
-// Icon with lowest ID value placed first to ensure application icon
-// remains consistent on all systems.
-IDR_MAINFRAME           ICON                    "res\\DarkSpaceSetup.ico"
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// DESIGNINFO
-//
-
-#ifdef APSTUDIO_INVOKED
-GUIDELINES DESIGNINFO 
-BEGIN
-    IDD_PAGE_VIDEO, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 231
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 287
-    END
-
-    IDD_PAGE_AUDIO, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 260
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 95
-    END
-
-    IDD_PAGE_GENERAL, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 265
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 160
-    END
-END
-#endif    // APSTUDIO_INVOKED
-
-#endif    // English (U.S.) resources
-/////////////////////////////////////////////////////////////////////////////
-
-
-
-#ifndef APSTUDIO_INVOKED
-/////////////////////////////////////////////////////////////////////////////
-//
-// Generated from the TEXTINCLUDE 3 resource.
-//
-#define _AFX_NO_SPLITTER_RESOURCES
-#define _AFX_NO_OLE_RESOURCES
-#define _AFX_NO_TRACKER_RESOURCES
-#define _AFX_NO_PROPERTY_RESOURCES
-
-#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
-#ifdef _WIN32
-LANGUAGE 9, 1
-#pragma code_page(1252)
-#endif //_WIN32
-#include "res\DarkSpaceSetup.rc2"  // non-Microsoft Visual C++ edited resources
-#include "afxres.rc"         // Standard components
-#endif
-
-/////////////////////////////////////////////////////////////////////////////
-#endif    // not APSTUDIO_INVOKED
-

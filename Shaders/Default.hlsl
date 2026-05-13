@@ -94,16 +94,27 @@ float4 applyDiffuseSpecular(float fLightAmount, VS_OUTPUT input)
     // Compute view direction once for specular + rim
     float3 viewDir = normalize(vCameraPos - input.vWorldPos.xyz);
 
+    // Direct diffuse contribution.  For lightmapped materials, use the full
+    // HDR-aware multiplier (vLightDiffuse can be sun ~2-3× white, lifts
+    // dim materials into normal display range).  For un-lightmapped
+    // materials we saturate the multiplier — without a lightmap to anchor
+    // brightness, HDR sun on warm K'Luth carapace texels (~0.9 orange)
+    // pushes the result well past saturation and crushes texture detail.
+    // Clamping means lit side = albedo, shadow side = 0 for that subset
+    // of materials.
+    float3 fLitMul = bEnableLightMap
+        ? (vLightDiffuse.xyz * fWrappedDiffuse)
+        : saturate(vLightDiffuse.xyz * fWrappedDiffuse);
     if (bEnableDiffuse)
     {
         float4 vTexel = tDiffuse.Sample(sLinear, input.vUV);
-        vPixel.xyz += (vTexel.xyz * vMatDiffuse.xyz * vLightDiffuse.xyz) * fWrappedDiffuse;
+        vPixel.xyz += vTexel.xyz * vMatDiffuse.xyz * fLitMul;
         vPixel.xyz += (vTexel.xyz * vMatEmissive.xyz);
         vPixel.w = vTexel.w * vMatDiffuse.w;
     }
     else
     {
-        vPixel.xyz += (vMatDiffuse.xyz * vLightDiffuse.xyz) * fWrappedDiffuse;
+        vPixel.xyz += vMatDiffuse.xyz * fLitMul;
         vPixel.xyz += vMatEmissive.xyz;
         vPixel.w = vMatDiffuse.w;
     }
@@ -121,13 +132,28 @@ float4 applyDiffuseSpecular(float fLightAmount, VS_OUTPUT input)
             float VdotH = saturate(dot(viewDir, h));
             float fFresnel = 0.04f + 0.96f * pow(1.0f - VdotH, 5.0f);
 
-            vPixel.xyz += (vMatSpecular.xyz * vLightSpecular.xyz) * fSpecularLight * fFresnel;
+            float3 specContrib = (vMatSpecular.xyz * vLightSpecular.xyz)
+                                * fSpecularLight * fFresnel;
+
+            // Cap the FINAL spec colour ONLY for un-lightmapped materials.
+            // Lightmapped ships get original full HDR spec (assets were
+            // tuned with this in mind).  Un-lightmapped K'Luth carapace
+            // would otherwise dump 0.5+ white per channel via spec×Fresnel
+            // and produce a chalky pink wash.
+            vPixel.xyz += bEnableLightMap ? specContrib : min(specContrib, 0.4f);
         }
 
-        // Fresnel rim lighting
-        float rim = 1.0f - saturate(dot(viewDir, input.vNormal));
-        rim = rim * rim * rim * 0.25f;    // pow(rim, 3) * 0.25
-        vPixel.xyz += vLightDiffuse.xyz * rim * fLightAmount * NdotL;
+        // Fresnel rim — only for lightmapped materials.  On un-lightmapped
+        // K'Luth, HDR vLightDiffuse * rim * 0.25 dumped up to 0.25 white per
+        // channel onto every oblique-viewed pixel and produced wash on
+        // leaf-shaped carapace geometry.  Lightmapped ships keep the rim
+        // (intentional silhouette glow effect across the engine).
+        if (bEnableLightMap)
+        {
+            float rim = 1.0f - saturate(dot(viewDir, input.vNormal));
+            rim = rim * rim * rim * 0.25f;    // pow(rim, 3) * 0.25
+            vPixel.xyz += vLightDiffuse.xyz * rim * fLightAmount * NdotL;
+        }
     }
 
     return vPixel;
@@ -183,6 +209,11 @@ float3 evalDiffuseSH(float3 N)
 // Pixel Shader
 //-----------------------------------------------------------------------------
 
+// Guarded so Cloak.hlsl can #include "Default.hlsl" to reuse the helpers
+// (applyDiffuseSpecular / evalDiffuseSH / getBumpedNormal) and vs_main
+// without colliding on the ps_main entry point.  Cloak.hlsl defines
+// CLOAK_OVERRIDE_PS before the include.
+#ifndef CLOAK_OVERRIDE_PS
 float4 ps_main(VS_OUTPUT input) : SV_TARGET
 {
     input.vNormal = normalize(input.vNormal);
@@ -203,7 +234,16 @@ float4 ps_main(VS_OUTPUT input) : SV_TARGET
     // surfaces facing the sun get a soft warm fill on top of direct lighting.
     if (bEnableAmbient)
     {
-        float3 irradiance = evalDiffuseSH(input.vNormal);
+        // SH ambient — full HDR irradiance for lightmapped materials
+        // (lightmap anchors the visual; SH adds soft directional tint).
+        // Scaled to 0.4 for un-lightmapped: SH coefs encode bright HDR
+        // sources (sun, nebulae), and on warm K'Luth carapace texels
+        // with warm vMatAmbient the product would wash the surface
+        // through the env-irradiance term.  Gating on bEnableLightMap
+        // keeps lightmapped ships unaffected (they get original SH);
+        // un-lightmapped get a soft fill instead of a competing primary.
+        float ambientScale = bEnableLightMap ? 1.0f : 0.4f;
+        float3 irradiance = evalDiffuseSH(input.vNormal) * ambientScale;
 
         if (bEnableDiffuse)
         {
@@ -230,3 +270,4 @@ float4 ps_main(VS_OUTPUT input) : SV_TARGET
 
     return saturate(vPixel);
 }
+#endif // CLOAK_OVERRIDE_PS

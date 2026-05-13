@@ -6,11 +6,15 @@
 
 #include "Debug/Assert.h"
 #include "Math/Helpers.h"
+#include "Standard/CriticalSection.h"
+#include "Standard/AutoLock.h"
 #include "GameContext.h"
 #include "CargoResource.h"
 #include "GadgetBuild.h"
 #include "resource.h"
 #include "NounDropTarget.h"
+
+#include <set>
 
 //----------------------------------------------------------------------------
 
@@ -160,9 +164,27 @@ bool GadgetBuild::postInitialize()
 		if (! m_Build.valid() )
 			return false;
 
-		// sort the nodes by name
-		if ( m_Build.valid() && m_Build->node() != NULL )
-			m_Build->node()->sortNodes();
+		// Sort the build menu's child nodes alphabetically — but only ONCE
+		// per Scene across all GadgetBuild instances.  The "BUILD" Scene
+		// is fetched from NounContext::resource as a shared pointer, so
+		// every NounShip with a GadgetBuild references the same Scene
+		// object.  Without this guard, two NounShips loading concurrently
+		// on the Broker thread both call std::sort on the same children
+		// array, corrupting it and crashing inside the comparator
+		// (BaseNode::sorter / StringTemplate::compareNoCase).  The sort
+		// is deterministic by name so doing it once is sufficient.
+		if ( m_Build->node() != NULL )
+		{
+			static CriticalSection s_SortLock;
+			static std::set< Scene * > s_SortedScenes;
+			AutoLock lock( &s_SortLock );
+			Scene * pScene = m_Build.pointer();
+			if ( s_SortedScenes.find( pScene ) == s_SortedScenes.end() )
+			{
+				m_Build->node()->sortNodes();
+				s_SortedScenes.insert( pScene );
+			}
+		}
 	}
 
 	return true;

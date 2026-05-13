@@ -42,6 +42,8 @@
 #include "VerbEnterOrbit.h"
 #include "VerbDestroyShip.h"
 #include "GameContext.h"
+#include "GameClient.h"
+#include "GadgetCloak.h"
 #include "NounEnhancement.h"
 #include "VerbApplyEnhancement.h"
 #include "DefaultLootTables.h"
@@ -284,8 +286,27 @@ void NounShip::onDetaching()
 
 //----------------------------------------------------------------------------
 
-void NounShip::preRender( RenderContext &context, 
-					const Matrix33 & frame, 
+// Faction id of the ship the local player is currently piloting, or 0 if
+// not on a client / no self ship bound.  Used by the cloak visibility rule
+// in preRender to decide whether a fully-cloaked ship is invisible to the
+// viewer.
+static int getLocalViewerFactionId( GameContext * pGameCtx )
+{
+	if ( pGameCtx == NULL || !pGameCtx->isClient() )
+		return 0;
+	GameContext::GameUser * pUser = pGameCtx->gameUser();
+	if ( pUser == NULL )
+		return 0;
+	// On the client gameUser() is a GameClient (multi-inherits from
+	// GameUser AND WorldClient).  Cross-cast to recover the WorldClient
+	// half so we can read self().
+	GameClient * pClient = (GameClient *)pUser;
+	Noun * pSelf = pClient->self();
+	return pSelf != NULL ? pSelf->factionId() : 0;
+}
+
+void NounShip::preRender( RenderContext &context,
+					const Matrix33 & frame,
 					const Vector3 & position )
 {
 	if (! sm_bShipSelection )
@@ -303,10 +324,42 @@ void NounShip::preRender( RenderContext &context,
 				m_fFade = 0.0f;
 		}
 
+		// Cloak visibility rule: when FLAG_CLOAKED is set, an enemy-faction
+		// viewer sees nothing at all — the cinematic effect is only for the
+		// pilot themselves and same-faction allies.  Transition phases
+		// (engaging / disengaging) are still visible to enemies; only the
+		// fully-cloaked state is fully invisible.
+		if ( testFlags( FLAG_CLOAKED ) && !isLocal() )
+		{
+			const int nLocalFaction = getLocalViewerFactionId( gameContext() );
+			if ( nLocalFaction != 0 && nLocalFaction != factionId() )
+				return;
+		}
+
+		// Cloak phase — m_fSubVisibility ramps 0..1 across all phases:
+		// 0 uncloaked, ramps up during engage, 1 while fully cloaked, ramps
+		// down during disengage.  Used as the trigger to swap the ship's
+		// hull material shader to Cloak.hlsl for the cinematic look.
+		float fCloakPhase = 0.0f;
+		GadgetCloak * pCloak = gadgetCloak();
+		if ( pCloak != NULL )
+			fCloakPhase = pCloak->subVisibility();
+
 		float fContextAlpha = context.alpha();
 		float fAlpha = m_fFade * shipVisibilityForRender( this );
 		if ( isLocal() && fAlpha < 0.25f )
 			fAlpha = 0.25f;
+		// Same-faction viewer of a cloaked ally: visibility() reaches 0
+		// at full cloak, which would skip render entirely below — but the
+		// cloak shader needs the render to happen so the rim shimmer can
+		// be drawn (the ~5% silhouette the design calls for).  Floor the
+		// alpha just enough to bypass the skip; the shader's body fade
+		// (driven by fPhase = 1 - alpha) still produces a near-invisible
+		// hull at this alpha value.  Enemy-faction viewers already
+		// returned above when FLAG_CLOAKED is set, so reaching here with
+		// cloak engaged means viewer is self or same-faction.
+		else if ( fCloakPhase > 0.0f && fAlpha < 0.05f )
+			fAlpha = 0.05f;
 
 		if ( fAlpha > 0.0f )
 		{
@@ -321,7 +374,19 @@ void NounShip::preRender( RenderContext &context,
 			dword nContextBits = context.bits();
 			context.setBits( bits );
 
+			// While the cloak is active, override the per-frame shader for
+			// any ship hull material that doesn't have its own explicit
+			// shader bound.  Cloak.hlsl decodes the cloak phase from
+			// vMatDiffuse.a (= context.alpha) and applies the cinematic
+			// effect.  See Material::createDevicePrimitives for the
+			// override fallback path.
+			if ( fCloakPhase > 0.0f )
+				context.setShaderOverride( "Shaders/Cloak.hlsl" );
+
 			NounBody::preRender( context, frame, position );
+
+			if ( fCloakPhase > 0.0f )
+				context.setShaderOverride( NULL );
 
 			context.setAlpha( fContextAlpha );
 			context.setBits( nContextBits );

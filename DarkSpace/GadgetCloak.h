@@ -48,6 +48,7 @@ public:
 	virtual float			energyCost() const = 0;			// energy cost per point of signature to cloak as a % of parents maxEnergy()
 	virtual int				cooldown() const = 0;			// how many ticks for the device to cooldown
 	bool					active() const;
+	float					subVisibility() const;			// 0..1 cloak progress, drives the cinematic shader effect
 
 protected:
 	// Data
@@ -78,6 +79,11 @@ inline float GadgetCloak::addVisibility() const
 inline bool GadgetCloak::active() const
 {
 	return (flags() & FLAG_ACTIVE) != 0;
+}
+
+inline float GadgetCloak::subVisibility() const
+{
+	return m_fSubVisibility;
 }
 
 //----------------------------------------------------------------------------
