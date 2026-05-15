@@ -85,6 +85,20 @@ cbuffer CBPerMaterial : register(b2)
     int         bEnableShadowMap;
     int         bEnableAmbient;
     float       pad2;
+
+    // PBR (metal-rough).  fMatRoughness/Metallic/AO are top-level material
+    // scalars; the ORM map (t3) multiplies them per-texel when bound.
+    // bEnablePBR is a CPU-side gate set when the bound shader is PBR.hlsl —
+    // Default.hlsl ignores these fields entirely.
+    float       fMatRoughness;
+    float       fMatMetallic;
+    float       fMatAO;
+    int         bEnablePBR;
+
+    int         bEnableORMMap;          // t3 — packed AO/Roughness/Metallic
+    int         bEnableNormalMap;       // t4 — tangent-space PBR normal
+    int         bEnableSpecIBL;         // device-owned t5 (BRDF LUT) + t6 (env cube)
+    int         bFlipNormalY;           // 1 = DirectX convention (-Y), 0 = OpenGL (+Y, Substance default)
 };
 
 cbuffer CBPerLight : register(b3)
@@ -109,6 +123,10 @@ cbuffer CBPerLight : register(b3)
 Texture2D           tDiffuse    : register(t0);
 Texture2D           tLightMap   : register(t1);
 Texture2D           tBumpMap    : register(t2);
+Texture2D           tORMMap     : register(t3);     // PBR: R=AO, G=Roughness, B=Metallic
+Texture2D           tNormalMap  : register(t4);     // PBR: tangent-space normal
+Texture2D           tBRDFLUT    : register(t5);     // PBR: split-sum BRDF LUT (device-owned)
+TextureCube         tEnvCube    : register(t6);     // PBR: prefiltered env cube (device-owned)
 Texture2D<float>    tShadowMap  : register(t7);
 
 SamplerState                sLinear     : register(s0);
