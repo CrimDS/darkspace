@@ -109,14 +109,16 @@ float4 ps_main( VS_OUTPUT input ) : SV_TARGET
     }
     else if ( bEnableBumpMap )
     {
-        // Heightfield-style sample: (rgb - 0.5) is a perturbation vector
-        // in tangent space, scaled by fBumpDepth (set per-texture by the
-        // BUMPMAP surface).  Identical decode to Default.hlsl's
-        // getBumpedNormal; reusing perturbNormalDerivative as the
-        // tangent-frame integrator instead of Default's VS-computed TBN
-        // since PBR materials don't carry vertex tangents.
+        // Heightfield decode.  Only the X and Y channels of (sample - 0.5)
+        // carry slope information; the Z channel of a grayscale heightmap
+        // is identical to the others and shouldn't perturb the surface
+        // normal's own contribution.  Build an explicit tangent-space
+        // vector with Z=1 so the TBN application reduces to:
+        //     N' ≈ T·bump.x + B·bump.y + N·1   (Default.hlsl's intent)
+        // rather than letting bump.z attenuate N.
         float3 bump = fBumpDepth * ( tBumpMap.Sample( sLinear, input.vUV ).xyz - 0.5f );
-        N = perturbNormalDerivative( N, input.vWorldPos.xyz, input.vUV, bump );
+        float3 nTS = float3( bump.x, bump.y, 1.0f );
+        N = perturbNormalDerivative( N, input.vWorldPos.xyz, input.vUV, nTS );
     }
 
     // Vlachos specular AA — pulls roughness up to absorb screen-space
@@ -206,12 +208,21 @@ float4 ps_main( VS_OUTPUT input ) : SV_TARGET
 
     if ( bEnableAmbient )
     {
+        // Roughness-aware Fresnel for IBL energy conservation.  Use NdotV
+        // (not VdotH like the direct-light path) because the "view angle"
+        // for the IBL hemisphere is the surface-to-camera angle, not the
+        // half-vector against a specific light.  Karis 2013 / Lagarde 2011.
+        float3 kS_ibl = fresnelSchlickRoughness( NdotV, F0, roughness );
+
         // Diffuse IBL — reuse the procedural-environment SH baked in
         // DisplayDeviceD3D12::computeDiffuseSH.  Cosine-weighted
-        // irradiance already; just modulate by base colour, ao, and
-        // (1-metallic).
+        // irradiance already; modulate by base colour, ao, and the
+        // energy NOT lost to specular reflection: kD = (1-kS)(1-metallic).
+        // Without the (1-kS) factor, rough dielectrics double-count the
+        // Fresnel-reflected energy as both diffuse and specular.
+        float3 kD_ibl = ( 1.0f - kS_ibl ) * ( 1.0f - metallic );
         float3 irradiance = evalDiffuseSH_PBR( N );
-        indirectDiffuse = irradiance * baseColor * ( 1.0f - metallic ) * ao;
+        indirectDiffuse = kD_ibl * irradiance * baseColor * ao;
 
         // Specular IBL — split-sum (Karis 2013) with multi-scatter
         // compensation (Fdez-Aguera 2019).  Gated on bEnableSpecIBL,

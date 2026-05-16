@@ -1257,8 +1257,11 @@ void ViewTactical::onRender( RenderContext & context, const RectInt & w )
 	if ( Plane( Vector3(0,1,0), 0.0f ).intersect( cameraPosition, cursorRay, planeIntersect ) )
 		m_CursorPosition = planeIntersect;
 
-	// set the ambient light
-	pDisplay->setAmbient( UNIVERSE_AMBIENT );
+	// set the ambient light.  setSceneAmbient (not setAmbient) — this is
+	// the canonical world ambient that PBR's env-cube bake tracks.  HUD
+	// thumbnails (WindowTarget/WindowGadget) keep using setAmbient for
+	// their per-draw fills, which won't disturb the scene tracking.
+	pDisplay->setSceneAmbient( UNIVERSE_AMBIENT );
 
 	// render the universe, this will call beginScene() on our RenderContext object..
 	// sm_bGameView gates view-specific post effects (limb glow) so they only
