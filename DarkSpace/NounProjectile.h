@@ -53,6 +53,8 @@ public:
 	bool					enablePD() const;
 	float					baseSignature() const;
 
+	void					captureSnapshotState( RenderSnapshot & out, int idx ) const;
+
 	void					initialize();
 	void					release();
 	void					simulate( dword nTick );

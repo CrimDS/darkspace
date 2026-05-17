@@ -1756,7 +1756,14 @@ void ViewTactical::renderShipStatus( RenderContext & context, NounShip * pShip )
 			float angle = ARC_ANGLE[ i ]; // + pShip->orientation().m_fYaw;
 			float perimeter = ARC_LENGTH[ i ];
 
-			const int		SEGMENTS = 10;
+			// 48 segments per 90° arc ≈ one segment per 1.9° — visually
+			// indistinguishable from a true circle at any reasonable zoom.
+			// Was 10 (one per 9°), which read as a clear octagon.  SEGMENT_MID
+			// stays SEGMENTS/2 so the per-vertex alpha fade still peaks
+			// mid-arc and falls to 0 at the quadrant joins (which is what
+			// makes each facing read as a distinct arc rather than a solid
+			// ring).
+			const int		SEGMENTS = 48;
 			const int		SEGMENT_MID = SEGMENTS / 2;
 			const Vector3	N( 0.0f );
 

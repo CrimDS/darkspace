@@ -30,3 +30,5 @@ ReleaseLinux/
 *.iobj
 Bin/dbghelp.dll
 *.FileListAbsolute.txt
+*.d
+*.o

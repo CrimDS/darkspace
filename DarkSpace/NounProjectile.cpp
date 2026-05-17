@@ -13,6 +13,7 @@
 #include "Render3D/NodeLight.h"
 #include "Standard/AutoLock.h"
 #include "World/WorldContext.h"
+#include "World/RenderSnapshot.h"
 #include "Constants.h"
 #include "SceneryEffect.h"
 #include "NounNebula.h"
@@ -155,6 +156,19 @@ bool NounProjectile::enablePD() const
 float NounProjectile::baseSignature() const
 {
 	return m_fBaseSignature;
+}
+
+void NounProjectile::captureSnapshotState( RenderSnapshot & out, int idx ) const
+{
+	// Opt in to the render-time ballistic extrap path so torpedoes/missiles
+	// render at their "now" position (B + velocity*dt) instead of the 50 ms-
+	// delayed LERP'd position.  Closes the muzzle-gap on outgoing fire and
+	// keeps fast tracers smooth at the render rate.  Safe vs the server —
+	// sim does `m_Position += m_vVelocity * dt` between tick boundaries and
+	// extrap reproduces that exactly, so the next published snapshot lands
+	// where extrap already had us (no snap, no desync).  NounSmartProjectile
+	// inherits this opt-in automatically.
+	out.setExtrap( idx );
 }
 
 void NounProjectile::initialize()
