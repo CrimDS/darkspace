@@ -13,6 +13,7 @@
 #include "Math/Helpers.h"
 #include "Render3D/NodeSprite.h"
 #include "Standard/AutoLock.h"
+#include "Standard/CharString.h"
 #include "World/TraitMovement.h"
 #include "World/TraitReplication.h"
 #include "World/WorldContext.h"
@@ -380,13 +381,15 @@ void NounShip::preRender( RenderContext &context,
 			// vMatDiffuse.a (= context.alpha) and applies the cinematic
 			// effect.  See Material::createDevicePrimitives for the
 			// override fallback path.
-			if ( fCloakPhase > 0.0f )
+			CharString sShaderOverride( context.shaderOverride() );
+			bool bCloakShader = !context.isShadowPass() && fCloakPhase > 0.0f;
+			if ( bCloakShader )
 				context.setShaderOverride( "Shaders/Cloak.hlsl" );
 
 			NounBody::preRender( context, frame, position );
 
-			if ( fCloakPhase > 0.0f )
-				context.setShaderOverride( NULL );
+			if ( bCloakShader )
+				context.setShaderOverride( sShaderOverride );
 
 			context.setAlpha( fContextAlpha );
 			context.setBits( nContextBits );

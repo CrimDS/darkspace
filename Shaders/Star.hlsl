@@ -140,6 +140,13 @@ float worley3( float3 p )
     return saturate( 1.0f - sqrt( minDist2 ) );
 }
 
+float3 rotateY( float3 p, float angle )
+{
+    float s, c;
+    sincos( angle, s, c );
+    return float3( c * p.x + s * p.z, p.y, -s * p.x + c * p.z );
+}
+
 //-----------------------------------------------------------------------------
 // Pixel shader
 //-----------------------------------------------------------------------------
@@ -156,14 +163,18 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // ---- Surface: domain-warped Worley granulation -------------------------
     // Three independent time axes drive independent behaviours so the star
     // reads as alive without any layer locking to another.
-    float tSlow = t * 0.04f;    // cell morphing
-    float tMed  = t * 0.15f;    // temperature drift
-    float tFast = t * 0.45f;    // fine flicker
+    float tSlow = t * 0.025f;   // cell morphing
+    float tMed  = t * 0.075f;   // temperature drift
+    float tFast = t * 0.220f;   // fine flicker
+
+    // Keep motion nearly isotropic.  The previous differential-rotation pass
+    // over-sheared the cells into horizontal wind-map streaks at close range.
+    float3 flowN = normalize( rotateY( N, t * 0.012f ) );
 
     // Coarse turbulent flow used to warp the cell lookup coordinates — this
     // is iq-style domain warping, the trick that makes cells feel like
     // they're boiling instead of just sliding.
-    float3 pBase = N * 3.5f;
+    float3 pBase = flowN * 2.8f;
     float3 warp  = float3(
         fbm4( pBase + float3( 0.0f,  0.0f,  tSlow ) ),
         fbm4( pBase + float3( 5.2f,  1.3f,  tSlow ) ),
@@ -172,16 +183,38 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // Two Worley octaves at different scales, co-warped.  The coarser layer
     // provides the big convection cells, the finer layer adds the filamentary
     // detail you see at the boundaries.
-    float cellBig   = worley3( N * 6.0f  + warp * 0.9f );
-    float cellFine  = worley3( N * 14.0f + warp * 0.5f + float3( tFast, 0.0f, 0.0f ) );
+    float3 boilSlow = float3( tSlow * 0.61f, -tSlow * 0.37f,  tSlow * 0.23f );
+    float3 boilMed  = float3( tMed  * 0.29f,  tMed  * 0.47f, -tMed  * 0.31f );
+    float3 boilFast = float3( tFast * 0.19f, -tFast * 0.11f,  tFast * 0.17f );
+
+    float cellBig   = worley3( flowN *  7.0f + warp * 0.55f + boilSlow );
+    float cellMid   = worley3( flowN * 15.0f + warp * 0.32f + boilMed );
+    float cellFine  = worley3( flowN * 31.0f + warp * 0.16f + boilFast );
 
     // Combine — big cells dominate, fine cells carve detail into them.
-    float cells = cellBig * 0.7f + cellFine * 0.45f;
+    float cells = cellBig * 0.58f + cellMid * 0.34f + cellFine * 0.18f;
+    float magneticLanes = saturate(
+        pow( saturate( 1.0f - cellBig ),  2.5f ) * 0.30f +
+        pow( saturate( 1.0f - cellMid ),  2.2f ) * 0.22f +
+        pow( saturate( 1.0f - cellFine ), 3.0f ) * 0.08f );
 
     // A separate low-frequency noise field drives the "temperature" —
     // patches that drift slowly relative to the cell geometry, so colour
     // doesn't feel locked to the surface structure.
-    float temperature = fbm4( N * 2.0f + float3( tMed, 0.0f, tMed * 0.5f ) ) * 0.5f + 0.5f;
+    float temperature = fbm4( flowN * 1.9f + float3( tMed * 0.41f, tMed * 0.17f, -tMed * 0.29f ) ) * 0.5f + 0.5f;
+
+    float activeField = fbm4( flowN * 3.1f + float3( t * 0.018f, 7.1f, -t * 0.014f ) ) * 0.5f + 0.5f;
+    float activeRegions = pow( saturate( activeField ), 5.0f ) * smoothstep( 0.10f, 0.85f, NdotV );
+    float spotField = fbm4( flowN * 2.5f + float3( 11.3f, -t * 0.010f, 2.0f ) ) * 0.5f + 0.5f;
+    float spots = smoothstep( 0.78f, 0.92f, spotField ) *
+                  smoothstep( 0.55f, 0.90f, activeField ) *
+                  smoothstep( 0.18f, 0.80f, NdotV );
+
+    float filamentA = 1.0f - abs( fbm4( flowN *  9.0f + warp * 0.25f + float3( 2.0f,  tMed * 0.25f, -tMed * 0.18f ) ) );
+    float filamentB = 1.0f - abs( fbm4( flowN * 18.0f + warp * 0.12f + float3( 7.0f, -tFast * 0.10f, tFast * 0.16f ) ) );
+    float brightFilaments = pow( saturate( filamentA * 0.60f + filamentB * 0.45f ), 3.2f );
+    float darkFilaments = pow( saturate( 1.0f - filamentA ), 2.0f ) * 0.35f +
+                          pow( saturate( 1.0f - filamentB ), 2.4f ) * 0.20f;
 
     // Colour blend between two points on a blackbody-ish gradient:
     //   cool = deep orange plasma
@@ -189,13 +222,24 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // Keep BOTH points below the bloom threshold (~0.65) so the disc body
     // never triggers bloom — that's what caused the chunky bilinear-upscale
     // blobs in every prior iteration.  Bloom comes from the limb / flares.
-    float3 kCool = float3( 0.45f, 0.15f, 0.05f );       // deep red-orange, well below threshold
-    float3 kHot  = float3( 0.62f, 0.52f, 0.28f );       // bright yellow, just below threshold
+    float3 kCool = float3( 0.018f, 0.050f, 0.135f );     // deep blue shadowed plasma
+    float3 kMid  = float3( 0.075f, 0.270f, 0.620f );     // blue photosphere body
+    float3 kHot  = float3( 0.560f, 0.780f, 0.980f );     // hot blue-white cells
 
     // Modulate hot/cool mix by BOTH cell intensity (bright at cell centres,
     // dark at boundaries) AND the independent temperature field.
-    float heat = saturate( cells * 0.7f + temperature * 0.4f );
-    float3 plasma = lerp( kCool, kHot, heat );
+    float heat = saturate( cells * 0.54f + temperature * 0.30f + activeRegions * 0.12f + brightFilaments * 0.16f );
+    float3 plasma = lerp( kCool, kMid, smoothstep( 0.12f, 0.72f, heat ) );
+    plasma = lerp( plasma, kHot, smoothstep( 0.58f, 0.98f, heat ) );
+
+    plasma *= 1.0f - magneticLanes * 0.34f;
+    plasma *= 1.0f - darkFilaments * 0.45f;
+    plasma *= 1.0f - spots * 0.28f;
+
+    float faculae = activeRegions * (1.0f - spots) * smoothstep( 0.20f, 0.95f, limb );
+    plasma += float3( 0.38f, 0.72f, 1.25f ) * faculae * 0.20f;
+    plasma += float3( 0.58f, 0.88f, 1.45f ) * brightFilaments * smoothstep( 0.12f, 0.92f, NdotV ) * 0.34f;
+    plasma += float3( 0.20f, 0.44f, 0.90f ) * pow( saturate( cellFine ), 5.0f ) * 0.05f;
 
     // ---- Hot saturated central core --------------------------------------
     // Pre-clips the very centre of the disc to white at HDR brightness ~2.0,
@@ -221,8 +265,9 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     //  - Per-star tint at the bottom of this shader applies to this layer
     //    too — a red-giant material tints the white-clip warm, a blue-
     //    giant material tints it cool, matching the rest of the surface.
-    float coreFalloff = pow( NdotV, 12.0f );
-    plasma += float3( 1.2f, 1.2f, 1.2f ) * coreFalloff;
+    // No camera-facing hot core.  A pow(NdotV) white add reads as a giant
+    // fixed light sphere when the star fills the screen.
+    plasma *= 1.0f + pow( NdotV, 4.0f ) * 0.020f;
 
     // ---- Limb brightening: narrow Fresnel halo ---------------------------
     // pow(limb, 6) keeps the bright band tight to the silhouette — at the
@@ -232,8 +277,8 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // is critical: a wide Fresnel ring would bloom-blur across the whole
     // disc and wash the surface to white (failure mode of every previous
     // iteration).
-    float rim = pow( limb, 6.0f );
-    plasma += float3( 1.20f, 0.80f, 0.30f ) * rim * 1.8f;
+    float rim = pow( limb, 7.0f );
+    plasma += float3( 0.45f, 0.95f, 1.90f ) * rim * 1.45f;
 
     // ---- Soft outer corona -----------------------------------------------
     // Wider lower-intensity Fresnel layer that extends a warm halo past
@@ -245,8 +290,8 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // the rim's silhouette peak instead of softening between it and the
     // disc body, and bloom amplified the doubled-up rim outward across
     // the disc and washed out the surface detail underneath.
-    float corona = pow( limb, 2.0f );
-    plasma += float3( 1.00f, 0.65f, 0.25f ) * corona * 0.2f;
+    float corona = pow( limb, 2.4f );
+    plasma += float3( 0.12f, 0.36f, 0.95f ) * corona * 0.18f;
 
     // ---- Sparse flare prominences ---------------------------------------
     // Two layers of angular noise keyed on (N.x, N.z) — approximately the
@@ -264,22 +309,23 @@ float4 ps_main( VS_STAR_OUTPUT input ) : SV_TARGET
     // the projected disc.  Anything leaking deeper would show up as
     // angular streaks across the surface (failure mode from before the
     // smoothstep mask was added).
-    float2 angular  = float2( N.x, N.z );
+    float2 angular  = float2( flowN.x, flowN.z );
     float  flareN1  = fbm4( float3( angular *  5.0f,           t * 0.30f ) );
     float  flares1  = pow( saturate( flareN1 * 0.5f + 0.5f ), 8.0f  );
 
     float  flareN2  = fbm4( float3( angular * 11.0f + 4.7f,    t * 0.65f ) );
     float  flares2  = pow( saturate( flareN2 * 0.5f + 0.5f ), 12.0f );
 
-    float  flareMask = smoothstep( 0.65f, 1.0f, limb );
+    float  flareMask = smoothstep( 0.67f, 1.0f, limb ) * (0.72f + activeField * 0.28f);
 
-    plasma += float3( 5.0f, 2.6f, 0.7f ) * flares1 * flareMask;
-    plasma += float3( 4.0f, 2.0f, 0.5f ) * flares2 * flareMask;
+    plasma += float3( 0.85f, 2.20f, 4.80f ) * flares1 * flareMask;
+    plasma += float3( 0.55f, 1.45f, 3.40f ) * flares2 * flareMask;
 
     // ---- Per-star tint from material diffuse -------------------------------
-    // Red-class star sets vMatDiffuse to warm; blue giant sets cool.
-    // Default (1,1,1) preserves the authored orange-yellow gradient.
-    plasma *= vMatDiffuse.rgb;
+    // Material color still nudges star class, but no longer dominates the
+    // shader.  Old star assets often carry warm/orange diffuse values that
+    // made every high-fidelity pass collapse back into a flat orange ball.
+    plasma *= lerp( float3( 0.92f, 0.98f, 1.08f ), saturate( vMatDiffuse.rgb ), 0.28f );
 
     return float4( plasma, 1.0f );
 }
